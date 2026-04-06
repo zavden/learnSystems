@@ -552,6 +552,18 @@ app.post('/api/stop', (req, res) => {
   }
 });
 
+// --- Vim shortcuts ---
+
+app.get('/api/vim-shortcuts', async (_req, res) => {
+  const filePath = path.join(__dirname, 'vim-shortcuts.yaml');
+  try {
+    const content = await fs.readFile(filePath, 'utf8');
+    res.json({ content });
+  } catch {
+    res.json({ content: '' });
+  }
+});
+
 // --- Favorites / Pending / Hidden ---
 
 async function loadDotfile(filename) {

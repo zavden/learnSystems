@@ -71,8 +71,8 @@ Basado en la guia `GUIA_LEARN_SYSTEMS.md` y usando `learnWeb/` como referencia a
 - [x] Vim mode con `@replit/codemirror-vim` + toggle persistente
 - [x] Vim motions: `gt`/`gT` para tabs, `:run`/`:stop`/`:next`/`:prev` ex commands
 - [x] Diagnostics: parsers de errores para gcc, rustc, go, node
-- [ ] **9.5** Auto-completado basico (palabras del archivo + keywords)
-- [ ] **9.6** `vim-shortcuts.yaml` configurable
+- [x] Auto-completado con snippets por lenguaje (C, Rust, Go, JS/TS)
+- [x] `vim-shortcuts.yaml` configurable (shift + leader sections)
 
 ---
 

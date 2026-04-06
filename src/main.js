@@ -18,7 +18,7 @@ import { FavoritesDialog } from './components/FavoritesDialog.js';
 import { PendingDialog } from './components/PendingDialog.js';
 import { parseExample, parseFrontmatter } from './utils/markdown.js';
 import { parseDiagnostics, mapToEditorFiles } from './editor/diagnostics.js';
-import { loadVimPreference, setVimEnabled, isVimEnabled, registerVimExCommands } from './editor/vimSupport.js';
+import { loadVimPreference, setVimEnabled, isVimEnabled, registerVimExCommands, loadShortcutConfig } from './editor/vimSupport.js';
 import * as api from './utils/api.js';
 
 const STORAGE_KEY_PREFIX = 'learn-systems:';
@@ -110,6 +110,7 @@ class App {
 
   async _bootstrap() {
     loadVimPreference();
+    await loadShortcutConfig();
     const vimBtn = document.getElementById('btn-vim-toggle');
     vimBtn.classList.toggle('vim-active', isVimEnabled());
 

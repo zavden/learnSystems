@@ -1,0 +1,14 @@
+# LearnSystems Vim Shortcuts
+# Leader key: Space
+# Modifica este archivo para personalizar los atajos.
+# Reinicia la app para aplicar los cambios.
+
+shift:
+  H: previousTab
+  L: nextTab
+
+leader:
+  h: clearSearchHighlight
+  r: saveAndRun
+  t: toggleConsole
+  S: hopWord

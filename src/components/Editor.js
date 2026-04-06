@@ -1,12 +1,37 @@
 import { EditorState } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { oneDark } from '@codemirror/theme-one-dark';
-import { syntaxHighlighting, defaultHighlightStyle, bracketMatching } from '@codemirror/language';
-import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
+import { syntaxHighlighting, defaultHighlightStyle, bracketMatching, indentUnit } from '@codemirror/language';
+import { closeBrackets, closeBracketsKeymap, autocompletion, completionKeymap } from '@codemirror/autocomplete';
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
 import { getLanguageExtension } from '../editor/languages.js';
+import { getCompletionSource } from '../editor/completions.js';
 import { isVimEnabled, getVimExtension, bindVimView } from '../editor/vimSupport.js';
+
+function detectIndent(code) {
+  if (!code) return 2;
+  const lines = code.split('\n');
+  const indents = [];
+  for (const line of lines) {
+    const match = line.match(/^( +)\S/);
+    if (match) indents.push(match[1].length);
+  }
+  if (indents.length === 0) return 2;
+  const counts = {};
+  for (let i = 1; i < indents.length; i++) {
+    const diff = Math.abs(indents[i] - indents[i - 1]);
+    if (diff > 0 && diff <= 8) counts[diff] = (counts[diff] || 0) + 1;
+  }
+  for (const ind of indents) {
+    if (ind <= 8) counts[ind] = (counts[ind] || 0) + 1;
+  }
+  let best = 2, bestCount = 0;
+  for (const [size, count] of Object.entries(counts)) {
+    if (count > bestCount) { best = Number(size); bestCount = count; }
+  }
+  return best;
+}
 
 export class Editor {
   constructor({ onRun, onSave }) {
@@ -105,8 +130,11 @@ export class Editor {
       const readOnly = isLocked || isSolution;
       const langExt = getLanguageExtension(file.lang);
 
+      const tabSize = detectIndent(file.code);
       const extensions = [
         EditorState.allowMultipleSelections.of(true),
+        EditorState.tabSize.of(tabSize),
+        indentUnit.of(' '.repeat(tabSize)),
         drawSelection(),
         lineNumbers(),
         highlightActiveLine(),
@@ -119,11 +147,17 @@ export class Editor {
         oneDark,
         keymap.of([
           ...closeBracketsKeymap,
+          ...completionKeymap,
           ...defaultKeymap,
           ...historyKeymap,
           ...searchKeymap,
+          indentWithTab,
         ]),
         this._runKeymap,
+        autocompletion(getCompletionSource(file.lang)
+          ? { override: [getCompletionSource(file.lang)] }
+          : {}
+        ),
       ];
 
       if (!isSolution) {

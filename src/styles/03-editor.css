@@ -167,6 +167,42 @@
   background: var(--bg-hover);
 }
 
+/* ── Hop hints ── */
+.hop-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 100;
+  pointer-events: none;
+}
+
+.hop-hint {
+  position: absolute;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 1px 2px;
+  border-radius: 3px;
+  background: var(--yellow);
+  color: #1e1e2e;
+  text-transform: uppercase;
+  z-index: 100;
+  pointer-events: none;
+}
+
+.hop-hint.hop-dimmed {
+  opacity: 0.08;
+}
+
+.hop-hint.hop-active {
+  background: var(--red);
+}
+
+.hop-hint.hop-active .hop-remaining {
+  color: #fff;
+}
+
 /* ── Vim cursor colors ── */
 .cm-fat-cursor .cm-cursor,
 .cm-fat-cursor .cm-cursor-primary {
