@@ -1,0 +1,118 @@
+/* ── Console: bottom position (default) ── */
+#console-container {
+  height: var(--console-height);
+  min-height: 80px;
+  background: var(--bg-secondary);
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+}
+
+#console-header {
+  padding: 4px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-secondary);
+  cursor: ns-resize;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+/* ── Console: right position ── */
+.console-right #console-container {
+  height: auto;
+  min-height: 0;
+  width: 50%;
+  min-width: 200px;
+  border-top: none;
+  border-left: 1px solid var(--border);
+}
+
+.console-right #console-header {
+  cursor: ew-resize;
+}
+
+/* ── Console: maximized ── */
+#console-container.console-maximized {
+  height: calc(100vh - var(--toolbar-height) - 2px) !important;
+  max-height: none !important;
+}
+
+.console-right #console-container.console-maximized {
+  height: auto !important;
+  width: 100% !important;
+  max-width: none !important;
+}
+
+/* ── Console: right position wraps workspace in a column ── */
+.console-right #workspace {
+  flex: 1;
+  flex-direction: column;
+}
+
+/* ── Console inner elements ── */
+#console-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+#console-status {
+  font-size: 11px;
+  color: var(--text-muted);
+  flex: 1;
+}
+
+#console-status.running {
+  color: var(--green);
+}
+
+#btn-console-position,
+#btn-console-copy,
+#btn-console-clear {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 2px 8px;
+  border-radius: var(--radius);
+  transition: background 0.15s, color 0.15s;
+}
+
+#btn-console-position:hover,
+#btn-console-copy:hover,
+#btn-console-clear:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+#console-output {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 12px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.console-stdout {
+  color: var(--text-primary);
+}
+
+.console-stderr {
+  color: var(--red);
+}
+
+.console-system {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.console-error {
+  color: var(--red);
+  font-weight: 500;
+}

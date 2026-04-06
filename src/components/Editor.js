@@ -1,0 +1,273 @@
+import { EditorState } from '@codemirror/state';
+import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from '@codemirror/view';
+import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import { oneDark } from '@codemirror/theme-one-dark';
+import { syntaxHighlighting, defaultHighlightStyle, bracketMatching } from '@codemirror/language';
+import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
+import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
+import { getLanguageExtension } from '../editor/languages.js';
+import { isVimEnabled, getVimExtension, bindVimView } from '../editor/vimSupport.js';
+
+export class Editor {
+  constructor({ onRun, onSave }) {
+    this.tabsEl = document.getElementById('editor-tabs');
+    this.panelsEl = document.getElementById('editor-panels');
+    this.onRun = onRun;
+    this.onSave = onSave;
+    this.vimActions = {};
+
+    this.files = [];
+    this._originalFiles = [];
+    this.activeIndex = 0;
+    this.views = new Map();
+    this._vimCleanups = [];
+    this._solutionFiles = [];
+    this._solutionVisible = false;
+    this._lockedSet = new Set();
+    this._hiddenTabs = new Set();
+
+    this._runKeymap = keymap.of([
+      { key: 'Ctrl-Enter', run: () => { this.onRun?.(); return true; } },
+      { key: 'Ctrl-s', run: () => { this.onSave?.(); return true; } },
+    ]);
+  }
+
+  loadFiles(virtualFiles, lockedFiles = [], solutionFiles = []) {
+    this.files = virtualFiles.map(f => ({ ...f }));
+    this._originalFiles = virtualFiles.map(f => ({ ...f }));
+    this._solutionFiles = solutionFiles;
+    this._solutionVisible = false;
+    this._hiddenTabs = new Set();
+    this.activeIndex = 0;
+    this.views.clear();
+    this.tabsEl.innerHTML = '';
+    this.panelsEl.innerHTML = '';
+
+    this._lockedSet = new Set(
+      typeof lockedFiles === 'string' ? lockedFiles.split(',').map(s => s.trim()) : lockedFiles
+    );
+
+    this._renderTabs(this._lockedSet);
+  }
+
+  _renderTabs(lockedSet = new Set()) {
+    const allFilesRaw = this._solutionVisible
+      ? [...this.files, ...this._solutionFiles]
+      : this.files;
+
+    const visibleEntries = [];
+    for (let i = 0; i < allFilesRaw.length; i++) {
+      if (!this._hiddenTabs.has(allFilesRaw[i].path)) {
+        visibleEntries.push({ file: allFilesRaw[i], originalIndex: i, isSolution: i >= this.files.length });
+      }
+    }
+
+    this.tabsEl.innerHTML = '';
+    this.panelsEl.innerHTML = '';
+    this._vimCleanups.forEach(fn => fn());
+    this._vimCleanups = [];
+    this.views.clear();
+
+    for (let vi = 0; vi < visibleEntries.length; vi++) {
+      const { file, originalIndex: i, isSolution } = visibleEntries[vi];
+      const isLocked = lockedSet.has(file.path);
+
+      const tab = document.createElement('div');
+      tab.className = 'editor-tab';
+      if (isLocked) tab.classList.add('locked');
+      if (isSolution) tab.classList.add('solution');
+      tab.dataset.index = i;
+
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = file.path;
+      tab.appendChild(nameSpan);
+
+      if (file.lang) {
+        const langSpan = document.createElement('span');
+        langSpan.className = 'tab-lang';
+        langSpan.textContent = isSolution ? 'solucion' : file.lang;
+        tab.appendChild(langSpan);
+      }
+
+      tab.addEventListener('click', () => this.setActiveTab(vi));
+      tab.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        this._showTabContextMenu(e, vi, file.path);
+      });
+      this.tabsEl.appendChild(tab);
+
+      const panel = document.createElement('div');
+      panel.className = 'editor-panel';
+      panel.style.display = 'none';
+      panel.style.height = '100%';
+      this.panelsEl.appendChild(panel);
+
+      const readOnly = isLocked || isSolution;
+      const langExt = getLanguageExtension(file.lang);
+
+      const extensions = [
+        EditorState.allowMultipleSelections.of(true),
+        drawSelection(),
+        lineNumbers(),
+        highlightActiveLine(),
+        highlightActiveLineGutter(),
+        history(),
+        bracketMatching(),
+        closeBrackets(),
+        highlightSelectionMatches(),
+        syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+        oneDark,
+        keymap.of([
+          ...closeBracketsKeymap,
+          ...defaultKeymap,
+          ...historyKeymap,
+          ...searchKeymap,
+        ]),
+        this._runKeymap,
+      ];
+
+      if (!isSolution) {
+        const origIdx = i;
+        extensions.push(EditorView.updateListener.of(update => {
+          if (update.docChanged) {
+            this.files[origIdx].code = update.state.doc.toString();
+          }
+        }));
+      }
+
+      if (langExt) extensions.push(langExt);
+      if (readOnly) extensions.push(EditorState.readOnly.of(true));
+      if (isVimEnabled()) extensions.push(getVimExtension());
+
+      const state = EditorState.create({
+        doc: file.code,
+        extensions,
+      });
+
+      const view = new EditorView({ state, parent: panel });
+      this.views.set(vi, view);
+
+      if (isVimEnabled()) {
+        const cleanup = bindVimView(view, this.vimActions);
+        this._vimCleanups.push(cleanup);
+      }
+    }
+
+    const idx = Math.min(this.activeIndex, visibleEntries.length - 1);
+    this.setActiveTab(idx >= 0 ? idx : 0);
+  }
+
+  reloadWithCurrentSettings() {
+    this._renderTabs(this._lockedSet);
+  }
+
+  showSolution(solutionFiles) {
+    this._solutionFiles = solutionFiles || [];
+    this._solutionVisible = true;
+    this._renderTabs();
+  }
+
+  hideSolution() {
+    this._solutionVisible = false;
+    this._renderTabs();
+  }
+
+  resetToOriginal() {
+    this.files = this._originalFiles.map(f => ({ ...f }));
+    this._solutionVisible = false;
+    this._renderTabs();
+  }
+
+  setActiveTab(index) {
+    this.activeIndex = index;
+    const tabs = this.tabsEl.querySelectorAll('.editor-tab');
+    const panels = this.panelsEl.querySelectorAll('.editor-panel');
+
+    tabs.forEach((t, i) => t.classList.toggle('active', i === index));
+    panels.forEach((p, i) => {
+      p.style.display = i === index ? 'block' : 'none';
+    });
+
+    const view = this.views.get(index);
+    if (view) view.focus();
+  }
+
+  moveTab(direction) {
+    if (this.files.length < 2) return;
+    const i = this.activeIndex;
+    const len = this.files.length;
+    const j = direction === 'left'
+      ? (i - 1 + len) % len
+      : (i + 1) % len;
+
+    [this.files[i], this.files[j]] = [this.files[j], this.files[i]];
+    [this._originalFiles[i], this._originalFiles[j]] = [this._originalFiles[j], this._originalFiles[i]];
+    this.activeIndex = j;
+    this._renderTabs(this._lockedSet);
+  }
+
+  getCurrentExample() {
+    return {
+      files: this.files,
+      code: this.files.length === 1 ? this.files[0].code : undefined,
+    };
+  }
+
+  getFiles() {
+    return this.files.map(f => ({ ...f }));
+  }
+
+  _showTabContextMenu(e, index, filePath) {
+    this._removeContextMenu();
+
+    const menu = document.createElement('div');
+    menu.className = 'tab-context-menu';
+    menu.style.left = e.clientX + 'px';
+    menu.style.top = e.clientY + 'px';
+
+    const hideItem = document.createElement('div');
+    hideItem.className = 'tab-context-item';
+    hideItem.textContent = 'Ocultar tab';
+    hideItem.addEventListener('click', () => {
+      this._removeContextMenu();
+      this.hideTab(filePath);
+    });
+    menu.appendChild(hideItem);
+
+    document.body.appendChild(menu);
+
+    const dismiss = (ev) => {
+      if (!menu.contains(ev.target)) {
+        this._removeContextMenu();
+        document.removeEventListener('mousedown', dismiss);
+      }
+    };
+    setTimeout(() => document.addEventListener('mousedown', dismiss), 0);
+  }
+
+  _removeContextMenu() {
+    const old = document.querySelector('.tab-context-menu');
+    if (old) old.remove();
+  }
+
+  hideTab(filePath) {
+    this._hiddenTabs.add(filePath);
+    this.activeIndex = 0;
+    this._renderTabs(this._lockedSet);
+    this.onHiddenTabsChange?.();
+  }
+
+  showTab(filePath) {
+    this._hiddenTabs.delete(filePath);
+    this._renderTabs(this._lockedSet);
+  }
+
+  showAllTabs() {
+    this._hiddenTabs.clear();
+    this._renderTabs(this._lockedSet);
+  }
+
+  getHiddenTabs() {
+    return [...this._hiddenTabs];
+  }
+}

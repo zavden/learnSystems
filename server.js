@@ -1,0 +1,637 @@
+import express from 'express';
+import cors from 'cors';
+import path from 'node:path';
+import fs from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { spawn, exec } from 'node:child_process';
+import { promisify } from 'node:util';
+import crypto from 'node:crypto';
+
+const execAsync = promisify(exec);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+const PORT = process.env.LEARN_SYSTEMS_PORT || 3000;
+const TMP_BASE = process.env.LEARN_SYSTEMS_TMP || '/tmp/learn-systems';
+const MATERIAL_DIR = path.join(__dirname, 'material');
+const DEFAULT_TIMEOUT = Number(process.env.LEARN_SYSTEMS_TIMEOUT) || 10000;
+
+const app = express();
+app.use(cors());
+app.use(express.json({ limit: '5mb' }));
+
+const activeRuns = new Map();
+
+// --- Health check ---
+
+async function checkTool(name, cmd) {
+  try {
+    const { stdout } = await execAsync(cmd);
+    return { name, ok: true, version: stdout.trim().split('\n')[0] };
+  } catch {
+    return { name, ok: false };
+  }
+}
+
+async function checkToolchains() {
+  const tools = [
+    { name: 'go', cmd: 'go version' },
+    { name: 'gcc', cmd: 'gcc --version' },
+    { name: 'rustc', cmd: 'rustc --version' },
+    { name: 'cargo', cmd: 'cargo --version' },
+    { name: 'node', cmd: 'node --version' },
+    { name: 'npm', cmd: 'npm --version' },
+  ];
+  return Promise.all(tools.map(t => checkTool(t.name, t.cmd)));
+}
+
+app.get('/api/health', async (_req, res) => {
+  const toolchains = await checkToolchains();
+  const missing = toolchains.filter(t => !t.ok);
+  res.json({ toolchains, ok: missing.length === 0 });
+});
+
+// --- Material tree ---
+
+async function buildTree(dir, depth = 0) {
+  const maxDepth = ['chapter', 'section', 'topic'];
+  const entries = await fs.readdir(dir, { withFileTypes: true });
+  const folders = entries
+    .filter(e => e.isDirectory() && /^(ch|sec|top)\d+/.test(e.name))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const nodes = [];
+  for (const folder of folders) {
+    const fullPath = path.join(dir, folder.name);
+    const node = {
+      name: folder.name,
+      type: maxDepth[depth] || 'unknown',
+      label: folder.name.replace(/^(ch|sec|top)\d+-/, '').replace(/-/g, ' '),
+      path: path.relative(MATERIAL_DIR, fullPath),
+    };
+    if (depth < 2) {
+      node.children = await buildTree(fullPath, depth + 1);
+    } else {
+      const examplesDir = path.join(fullPath, 'examples');
+      try {
+        const examples = await fs.readdir(examplesDir);
+        node.examples = examples.filter(e => e.endsWith('.md')).sort();
+      } catch {
+        node.examples = [];
+      }
+      const hasMain = await fs.access(path.join(fullPath, 'main.md')).then(() => true).catch(() => false);
+      node.hasTheory = hasMain;
+    }
+    nodes.push(node);
+  }
+  return nodes;
+}
+
+app.get('/api/tree', async (_req, res) => {
+  try {
+    const tree = await buildTree(MATERIAL_DIR);
+    res.json(tree);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Theory ---
+
+app.get('/api/theory', async (req, res) => {
+  const topicPath = req.query.topic;
+  if (!topicPath) return res.status(400).json({ error: 'Missing topic param' });
+  const filePath = path.join(MATERIAL_DIR, topicPath, 'main.md');
+  const resolved = path.resolve(filePath);
+  if (!resolved.startsWith(path.resolve(MATERIAL_DIR))) {
+    return res.status(403).json({ error: 'Path traversal detected' });
+  }
+  try {
+    const content = await fs.readFile(filePath, 'utf8');
+    res.json({ content });
+  } catch {
+    res.status(404).json({ error: 'Theory not found' });
+  }
+});
+
+// --- Example ---
+
+app.get('/api/example', async (req, res) => {
+  const examplePath = req.query.path;
+  if (!examplePath) return res.status(400).json({ error: 'Missing path param' });
+  const filePath = path.join(MATERIAL_DIR, examplePath);
+  const resolved = path.resolve(filePath);
+  if (!resolved.startsWith(path.resolve(MATERIAL_DIR))) {
+    return res.status(403).json({ error: 'Path traversal detected' });
+  }
+  try {
+    const content = await fs.readFile(filePath, 'utf8');
+    res.json({ content, path: examplePath });
+  } catch {
+    res.status(404).json({ error: 'Example not found' });
+  }
+});
+
+// --- Run ---
+
+function hashContent(content) {
+  return crypto.createHash('sha256').update(JSON.stringify(content)).digest('hex');
+}
+
+function hashFiles(example) {
+  const files = example.virtualFiles?.map(f => [f.path, f.code]) || [['-', example.code || '']];
+  return hashContent(files);
+}
+
+async function ensureTmpDir(hash) {
+  const dir = path.join(TMP_BASE, hash);
+  await fs.mkdir(dir, { recursive: true });
+  return dir;
+}
+
+async function writeVirtualFiles(dir, files) {
+  for (const file of files) {
+    const filePath = path.join(dir, file.path);
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    try {
+      const existing = await fs.readFile(filePath, 'utf8');
+      if (existing === file.code) continue;
+    } catch { /* file doesn't exist yet */ }
+    await fs.writeFile(filePath, file.code, 'utf8');
+  }
+}
+
+function spawnProcess(cmd, args, options = {}) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+
+    const proc = spawn(cmd, args, {
+      cwd: options.cwd,
+      env: { ...process.env, ...options.env },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+
+    if (options.stdin) {
+      proc.stdin.write(options.stdin);
+    }
+    proc.stdin.end();
+
+    // Handle abort signal manually (not via spawn's signal option)
+    let abortHandler;
+    if (options.signal) {
+      abortHandler = () => {
+        if (!settled) {
+          proc.kill('SIGTERM');
+          setTimeout(() => { try { proc.kill('SIGKILL'); } catch {} }, 1000);
+        }
+      };
+      if (options.signal.aborted) {
+        abortHandler();
+      } else {
+        options.signal.addEventListener('abort', abortHandler, { once: true });
+      }
+    }
+
+    const stdout = [];
+    const stderr = [];
+
+    proc.stdout.on('data', (chunk) => {
+      const text = chunk.toString();
+      stdout.push(text);
+      if (options.onStdout) options.onStdout(text);
+    });
+
+    proc.stderr.on('data', (chunk) => {
+      const text = chunk.toString();
+      stderr.push(text);
+      if (options.onStderr) options.onStderr(text);
+    });
+
+    const timeout = options.timeout || DEFAULT_TIMEOUT;
+    const timer = setTimeout(() => {
+      proc.kill('SIGTERM');
+      setTimeout(() => { try { proc.kill('SIGKILL'); } catch {} }, 1000);
+    }, timeout);
+
+    proc.on('close', (code, signal) => {
+      settled = true;
+      clearTimeout(timer);
+      if (abortHandler && options.signal) {
+        options.signal.removeEventListener('abort', abortHandler);
+      }
+      resolve({ code: code ?? (signal ? 1 : 0), stdout: stdout.join(''), stderr: stderr.join('') });
+    });
+
+    proc.on('error', (err) => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        if (abortHandler && options.signal) {
+          options.signal.removeEventListener('abort', abortHandler);
+        }
+        reject(err);
+      }
+    });
+  });
+}
+
+async function runGo(example, options) {
+  const hash = hashFiles(example);
+  const dir = await ensureTmpDir(hash);
+
+  if (example.virtualFiles && example.virtualFiles.length > 0) {
+    await writeVirtualFiles(dir, example.virtualFiles);
+  } else if (example.code) {
+    await fs.writeFile(path.join(dir, 'main.go'), example.code, 'utf8');
+  }
+
+  const hasGoMod = example.virtualFiles?.some(f => f.path === 'go.mod');
+  const env = { GOMODCACHE: path.join(TMP_BASE, '.gomod') };
+
+  if (hasGoMod) {
+    options.onPhase?.('dependencies');
+    const tidy = await spawnProcess('go', ['mod', 'tidy'], {
+      cwd: dir, env, signal: options.signal,
+      onStdout: options.onStdout,
+      onStderr: options.onStderr,
+    });
+    if (tidy.code !== 0) return { phase: 'dependencies', code: tidy.code };
+  }
+
+  options.onPhase?.('run');
+  const entry = example.entry || 'main.go';
+  const args = hasGoMod ? ['run', './...'] : ['run', entry];
+  const runArgs = example.args ? [...args, ...example.args.split(' ')] : args;
+
+  const result = await spawnProcess('go', runArgs, {
+    cwd: dir,
+    env,
+    signal: options.signal,
+    stdin: example.stdin,
+    timeout: example.timeout_ms || DEFAULT_TIMEOUT,
+    onStdout: options.onStdout,
+    onStderr: options.onStderr,
+  });
+
+  return { phase: 'run', code: result.code };
+}
+
+async function runC(example, options) {
+  const hash = hashFiles(example);
+  const dir = await ensureTmpDir(hash);
+
+  if (example.virtualFiles && example.virtualFiles.length > 0) {
+    await writeVirtualFiles(dir, example.virtualFiles);
+  } else if (example.code) {
+    await fs.writeFile(path.join(dir, 'main.c'), example.code, 'utf8');
+  }
+
+  options.onPhase?.('compile');
+
+  let buildCmd;
+  if (example.build) {
+    buildCmd = example.build;
+  } else {
+    const sources = example.virtualFiles
+      ? example.virtualFiles.filter(f => f.lang === 'c').map(f => f.path).join(' ')
+      : 'main.c';
+    const libs = (example.libraries || '').split('|').filter(Boolean).map(l => `-l${l}`).join(' ');
+    const flags = example.cflags || '-Wall -O2';
+    buildCmd = `gcc ${flags} ${sources} -o program ${libs}`.trim();
+  }
+
+  const compile = await spawnProcess('sh', ['-c', buildCmd], {
+    cwd: dir, signal: options.signal,
+    onStdout: options.onStdout,
+    onStderr: options.onStderr,
+  });
+
+  if (compile.code !== 0) return { phase: 'compile', code: compile.code };
+
+  options.onPhase?.('run');
+  const programPath = path.join(dir, 'program');
+  const runArgs = example.args ? example.args.split(' ') : [];
+  const result = await spawnProcess(programPath, runArgs, {
+    cwd: dir, signal: options.signal,
+    stdin: example.stdin,
+    timeout: example.timeout_ms || DEFAULT_TIMEOUT,
+    onStdout: options.onStdout,
+    onStderr: options.onStderr,
+  });
+
+  return { phase: 'run', code: result.code };
+}
+
+async function runRust(example, options) {
+  const hash = hashFiles(example);
+  const dir = await ensureTmpDir(hash);
+
+  if (example.virtualFiles && example.virtualFiles.length > 0) {
+    await writeVirtualFiles(dir, example.virtualFiles);
+  } else if (example.code) {
+    await fs.writeFile(path.join(dir, 'main.rs'), example.code, 'utf8');
+  }
+
+  const hasCargo = example.virtualFiles?.some(f => f.path === 'Cargo.toml');
+  const cargoHome = path.join(TMP_BASE, '.cargo');
+
+  if (hasCargo) {
+    options.onPhase?.('compile');
+    const buildArgs = ['build'];
+    if (example.release) buildArgs.push('--release');
+
+    const cargoTarget = path.join(TMP_BASE, '.cargo-target');
+    const compile = await spawnProcess('cargo', buildArgs, {
+      cwd: dir,
+      env: { CARGO_TERM_COLOR: 'always', CARGO_HOME: cargoHome, CARGO_TARGET_DIR: cargoTarget },
+      signal: options.signal,
+      onStdout: options.onStdout,
+      onStderr: options.onStderr,
+    });
+
+    if (compile.code !== 0) return { phase: 'compile', code: compile.code };
+
+    options.onPhase?.('run');
+    const cargoToml = await fs.readFile(path.join(dir, 'Cargo.toml'), 'utf8');
+    const nameMatch = cargoToml.match(/name\s*=\s*"([^"]+)"/);
+    const binName = nameMatch ? nameMatch[1] : 'exercise';
+    const profile = example.release ? 'release' : 'debug';
+    const binary = path.join(cargoTarget, profile, binName);
+
+    const result = await spawnProcess(binary, example.args ? example.args.split(' ') : [], {
+      cwd: dir, signal: options.signal,
+      stdin: example.stdin,
+      timeout: example.timeout_ms || DEFAULT_TIMEOUT,
+      onStdout: options.onStdout,
+      onStderr: options.onStderr,
+    });
+
+    return { phase: 'run', code: result.code };
+  } else {
+    options.onPhase?.('compile');
+    const src = path.join(dir, 'main.rs');
+    const out = path.join(dir, 'program');
+    const compile = await spawnProcess('rustc', [src, '-o', out], {
+      cwd: dir, signal: options.signal,
+      onStdout: options.onStdout,
+      onStderr: options.onStderr,
+    });
+
+    if (compile.code !== 0) return { phase: 'compile', code: compile.code };
+
+    options.onPhase?.('run');
+    const result = await spawnProcess(out, example.args ? example.args.split(' ') : [], {
+      cwd: dir, signal: options.signal,
+      stdin: example.stdin,
+      timeout: example.timeout_ms || DEFAULT_TIMEOUT,
+      onStdout: options.onStdout,
+      onStderr: options.onStderr,
+    });
+
+    return { phase: 'run', code: result.code };
+  }
+}
+
+async function runNode(example, options) {
+  const hash = hashFiles(example);
+  const dir = await ensureTmpDir(hash);
+
+  if (example.virtualFiles && example.virtualFiles.length > 0) {
+    await writeVirtualFiles(dir, example.virtualFiles);
+  } else if (example.code) {
+    const ext = example.typescript ? '.ts' : '.js';
+    await fs.writeFile(path.join(dir, `index${ext}`), example.code, 'utf8');
+  }
+
+  const hasPackageJson = example.virtualFiles?.some(f => f.path === 'package.json');
+  const isTypeScript = example.typescript === true || example.entry?.endsWith('.ts');
+
+  if (hasPackageJson) {
+    const pkgFile = example.virtualFiles.find(f => f.path === 'package.json');
+    const pkgHashFile = path.join(dir, '.pkg-installed');
+    const currentPkgHash = pkgFile ? hashContent(pkgFile.code) : '';
+    let cachedPkgHash = '';
+    try { cachedPkgHash = await fs.readFile(pkgHashFile, 'utf8'); } catch {}
+
+    const needsInstall = currentPkgHash !== cachedPkgHash;
+
+    if (needsInstall) {
+      options.onPhase?.('dependencies');
+      const pm = example.package_manager || 'npm';
+      const installCmd = pm === 'pnpm' ? 'pnpm' : 'npm';
+      const installArgs = pm === 'pnpm' ? ['install'] : ['install', '--prefer-offline'];
+
+      const install = await spawnProcess(installCmd, installArgs, {
+        cwd: dir,
+        env: {
+          npm_config_cache: path.join(TMP_BASE, '.npm-cache'),
+          npm_config_audit: 'false',
+          npm_config_fund: 'false',
+          npm_config_progress: 'false',
+        },
+        signal: options.signal,
+        onStdout: options.onStdout,
+        onStderr: options.onStderr,
+      });
+
+      if (install.code !== 0) return { phase: 'dependencies', code: install.code };
+      await fs.writeFile(pkgHashFile, currentPkgHash, 'utf8');
+    }
+  }
+
+  options.onPhase?.('run');
+  let entry = example.entry;
+  if (!entry) {
+    const entryFile = example.virtualFiles?.find(f => f.role === 'entry');
+    if (entryFile) {
+      entry = entryFile.path;
+    } else if (example.virtualFiles?.length === 1) {
+      entry = example.virtualFiles[0].path;
+    } else {
+      entry = isTypeScript ? 'index.ts' : 'index.js';
+    }
+  }
+  const runnerCmd = isTypeScript
+    ? ['npx', ['--yes', 'tsx', entry]]
+    : ['node', [entry]];
+
+  const envVars = {};
+  if (example.env) {
+    for (const pair of example.env.split('|')) {
+      const [k, v] = pair.split('=');
+      if (k) envVars[k] = v || '';
+    }
+  }
+
+  const result = await spawnProcess(runnerCmd[0], runnerCmd[1], {
+    cwd: dir,
+    env: envVars,
+    signal: options.signal,
+    stdin: example.stdin,
+    timeout: example.timeout_ms || DEFAULT_TIMEOUT,
+    onStdout: options.onStdout,
+    onStderr: options.onStderr,
+  });
+
+  return { phase: 'run', code: result.code };
+}
+
+function pickRunner(language) {
+  switch (language) {
+    case 'go': return runGo;
+    case 'c': return runC;
+    case 'rust': return runRust;
+    case 'node':
+    case 'javascript':
+    case 'typescript':
+      return runNode;
+    default:
+      throw new Error(`Unsupported language: ${language}`);
+  }
+}
+
+app.post('/api/run', async (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders();
+
+  const send = (event, data) => {
+    if (!res.writableEnded) {
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    }
+  };
+
+  const controller = new AbortController();
+  const runId = crypto.randomUUID();
+  activeRuns.set(runId, controller);
+
+  // Use res.on('close') — NOT req.on('close').
+  // req 'close' fires when the request body is consumed (immediately for POST),
+  // but res 'close' fires when the client actually disconnects or res.end() is called.
+  res.on('close', () => {
+    if (!res.writableFinished) {
+      controller.abort();
+    }
+    activeRuns.delete(runId);
+  });
+
+  send('start', { runId });
+
+  try {
+    const runner = pickRunner(req.body.language);
+    const result = await runner(req.body, {
+      signal: controller.signal,
+      onStdout: (text) => send('stdout', { text }),
+      onStderr: (text) => send('stderr', { text }),
+      onPhase: (phase) => send('phase', { phase }),
+    });
+    send('done', { code: result.code ?? 0 });
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      send('done', { code: -1, message: 'Cancelled' });
+    } else {
+      console.error('[learn-systems] Run error:', err.message);
+      send('error', { message: err.message });
+    }
+  } finally {
+    activeRuns.delete(runId);
+    if (!res.writableEnded) res.end();
+  }
+});
+
+app.post('/api/stop', (req, res) => {
+  const { runId } = req.body;
+  const controller = activeRuns.get(runId);
+  if (controller) {
+    controller.abort();
+    activeRuns.delete(runId);
+    res.json({ ok: true });
+  } else {
+    res.status(404).json({ error: 'Run not found' });
+  }
+});
+
+// --- Favorites / Pending / Hidden ---
+
+async function loadDotfile(filename) {
+  const filePath = path.join(__dirname, filename);
+  try {
+    const raw = await fs.readFile(filePath, 'utf8');
+    return JSON.parse(raw);
+  } catch {
+    return { items: [] };
+  }
+}
+
+async function saveDotfile(filename, data) {
+  const filePath = path.join(__dirname, filename);
+  await fs.writeFile(filePath, JSON.stringify(data, null, 2), 'utf8');
+}
+
+function dotfileEndpoints(route, filename) {
+  app.get(`/api/${route}`, async (_req, res) => {
+    const data = await loadDotfile(filename);
+    res.json(data);
+  });
+
+  app.post(`/api/${route}`, async (req, res) => {
+    const { path: itemPath } = req.body;
+    if (!itemPath) return res.status(400).json({ error: 'Missing path' });
+    const data = await loadDotfile(filename);
+    if (!data.items.includes(itemPath)) {
+      data.items.push(itemPath);
+      await saveDotfile(filename, data);
+    }
+    res.json(data);
+  });
+
+  app.delete(`/api/${route}`, async (req, res) => {
+    const { path: itemPath } = req.body;
+    if (!itemPath) return res.status(400).json({ error: 'Missing path' });
+    const data = await loadDotfile(filename);
+    data.items = data.items.filter(p => p !== itemPath);
+    await saveDotfile(filename, data);
+    res.json(data);
+  });
+}
+
+dotfileEndpoints('favorites', '.favorites');
+dotfileEndpoints('pending', '.pending');
+dotfileEndpoints('hidden', '.hiddens');
+
+// --- Assets ---
+
+app.get('/api/assets/:topic(*)', async (req, res) => {
+  const assetPath = path.join(MATERIAL_DIR, req.params.topic);
+  const resolved = path.resolve(assetPath);
+  if (!resolved.startsWith(path.resolve(MATERIAL_DIR))) {
+    return res.status(403).json({ error: 'Path traversal detected' });
+  }
+  res.sendFile(resolved);
+});
+
+// --- Startup ---
+
+async function startup() {
+  await fs.mkdir(TMP_BASE, { recursive: true });
+
+  const health = await checkToolchains();
+  const present = health.filter(t => t.ok);
+  const missing = health.filter(t => !t.ok);
+
+  console.log('[learn-systems] Toolchains disponibles:');
+  present.forEach(t => console.log(`  ✓ ${t.name}: ${t.version}`));
+  if (missing.length > 0) {
+    console.warn('[learn-systems] Toolchains faltantes:');
+    missing.forEach(t => console.warn(`  ✗ ${t.name}`));
+    console.warn('Instala con: sudo dnf install gcc rust cargo golang  (Fedora)');
+    console.warn('             sudo apt install build-essential rustc cargo golang-go  (Debian)');
+  }
+
+  app.listen(PORT, '127.0.0.1', () => {
+    console.log(`[learn-systems] Server en http://127.0.0.1:${PORT}`);
+  });
+}
+
+startup();

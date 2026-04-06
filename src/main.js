@@ -1,0 +1,526 @@
+import './styles/01-base.css';
+import './styles/02-layout.css';
+import './styles/03-editor.css';
+import './styles/04-console.css';
+import './styles/05-sidebar.css';
+import './styles/06-gallery.css';
+import './styles/07-theory.css';
+import './styles/08-exercise.css';
+import './styles/09-dialogs.css';
+
+import { Editor } from './components/Editor.js';
+import { Console } from './components/Console.js';
+import { Sidebar } from './components/Sidebar.js';
+import { Gallery } from './components/Gallery.js';
+import { TheoryViewer } from './components/TheoryViewer.js';
+import { ExercisePanel } from './components/ExercisePanel.js';
+import { FavoritesDialog } from './components/FavoritesDialog.js';
+import { PendingDialog } from './components/PendingDialog.js';
+import { parseExample, parseFrontmatter } from './utils/markdown.js';
+import { parseDiagnostics, mapToEditorFiles } from './editor/diagnostics.js';
+import { loadVimPreference, setVimEnabled, isVimEnabled, registerVimExCommands } from './editor/vimSupport.js';
+import * as api from './utils/api.js';
+
+const STORAGE_KEY_PREFIX = 'learn-systems:';
+
+class App {
+  constructor() {
+    this.currentTopicPath = null;
+    this.currentExamplePath = null;
+    this.currentParsed = null;
+    this._originalParsed = null;
+    this._runAbortController = null;
+    this._favPaths = new Set();
+    this._pendPaths = new Set();
+
+    this.console = new Console();
+
+    this.editor = new Editor({
+      onRun: () => this._runCurrentExample(),
+      onSave: () => this._handleSave(),
+    });
+    this.editor.onHiddenTabsChange = () => this._updateHiddenTabsButton();
+
+    this.sidebar = new Sidebar({
+      onTopicSelect: (path, topic) => this._loadTopic(path, topic),
+    });
+
+    this.gallery = new Gallery({
+      onExampleSelect: (path) => this._loadExample(path),
+    });
+
+    this.theory = new TheoryViewer({
+      onExerciseEmbedClick: (path) => this._loadExample(path),
+    });
+
+    this.exercisePanel = new ExercisePanel({
+      onOpenExample: (action) => {
+        if (action === 'reset') this._resetExercise();
+      },
+      onShowSolution: (fm, show) => this._handleSolution(fm, show),
+    });
+
+    this.favoritesDialog = new FavoritesDialog({
+      onExampleSelect: (path) => this._loadExample(path),
+    });
+
+    this.pendingDialog = new PendingDialog({
+      onExampleSelect: (path) => this._loadExample(path),
+    });
+
+    this._initButtons();
+    this._bootstrap();
+  }
+
+  _initButtons() {
+    document.getElementById('btn-run').addEventListener('click', () => this._runCurrentExample());
+
+    document.getElementById('btn-stop').addEventListener('click', () => {
+      if (this._runAbortController) {
+        this._runAbortController.abort();
+        this._runAbortController = null;
+      }
+    });
+
+    document.getElementById('btn-gallery').addEventListener('click', () => {
+      this.gallery.toggle();
+      if (this.gallery.isVisible) this.theory.hide();
+    });
+
+    document.getElementById('btn-theory').addEventListener('click', () => {
+      this.theory.toggle();
+      if (this.theory.isVisible) this.gallery.hide();
+    });
+
+    document.getElementById('btn-favorites').addEventListener('click', () => this.favoritesDialog.open());
+    document.getElementById('btn-pending').addEventListener('click', () => this.pendingDialog.open());
+
+    document.getElementById('btn-toggle-fav').addEventListener('click', () => this._toggleFavorite());
+    document.getElementById('btn-toggle-pend').addEventListener('click', () => this._togglePending());
+    document.getElementById('btn-hidden-tabs').addEventListener('click', (e) => this._showHiddenTabsMenu(e));
+
+    const vimBtn = document.getElementById('btn-vim-toggle');
+    vimBtn.addEventListener('click', () => {
+      const enabled = !isVimEnabled();
+      setVimEnabled(enabled);
+      vimBtn.classList.toggle('vim-active', enabled);
+      this.editor.reloadWithCurrentSettings();
+    });
+  }
+
+  async _bootstrap() {
+    loadVimPreference();
+    const vimBtn = document.getElementById('btn-vim-toggle');
+    vimBtn.classList.toggle('vim-active', isVimEnabled());
+
+    const vimActions = {
+      run: () => this._runCurrentExample(),
+      stop: () => this._runAbortController?.abort(),
+      save: () => this._handleSave(),
+      toggleConsole: () => this.console.toggleMaximize(),
+      moveTabLeft: () => this.editor.moveTab('left'),
+      moveTabRight: () => this.editor.moveTab('right'),
+      nextTab: () => {
+        const len = this.editor.files.length + (this.editor._solutionVisible ? this.editor._solutionFiles.length : 0);
+        if (len === 0) return;
+        const next = (this.editor.activeIndex + 1) % len;
+        this.editor.setActiveTab(next);
+      },
+      prevTab: () => {
+        const len = this.editor.files.length + (this.editor._solutionVisible ? this.editor._solutionFiles.length : 0);
+        if (len === 0) return;
+        const prev = (this.editor.activeIndex - 1 + len) % len;
+        this.editor.setActiveTab(prev);
+      },
+    };
+
+    registerVimExCommands(vimActions);
+    this.editor.vimActions = vimActions;
+
+    await this._checkHealth();
+    await this._loadTree();
+    await this._loadFavAndPend();
+    this._showPendingOnStartup();
+  }
+
+  async _checkHealth() {
+    try {
+      const health = await api.fetchHealth();
+      if (!health.ok) {
+        const banner = document.getElementById('health-banner');
+        const missing = health.toolchains.filter(t => !t.ok).map(t => t.name);
+        banner.textContent = `Toolchains faltantes: ${missing.join(', ')}. Algunos lenguajes no funcionaran.`;
+        banner.classList.remove('hidden');
+        banner.style.cssText = 'background:var(--yellow);color:var(--bg-primary);padding:6px 16px;font-size:12px;font-weight:500;text-align:center;';
+      }
+    } catch { /* Server not running yet */ }
+  }
+
+  async _loadTree() {
+    try {
+      const tree = await api.fetchTree();
+      this.sidebar.render(tree);
+    } catch { /* material/ may not exist yet */ }
+  }
+
+  async _loadFavAndPend() {
+    try {
+      const [favData, pendData] = await Promise.all([
+        api.fetchFavorites(),
+        api.fetchPending(),
+      ]);
+      this._favPaths = new Set(favData.items || []);
+      this._pendPaths = new Set(pendData.items || []);
+      this.favoritesDialog.items = favData.items || [];
+      this.pendingDialog.items = pendData.items || [];
+    } catch { /* ignore */ }
+  }
+
+  _showPendingOnStartup() {
+    if (this._pendPaths.size > 0 && !this.currentTopicPath) {
+      this.pendingDialog.open();
+    }
+  }
+
+  _updateFavPendButtons() {
+    const favBtn = document.getElementById('btn-toggle-fav');
+    const pendBtn = document.getElementById('btn-toggle-pend');
+    const isFav = this.currentExamplePath && this._favPaths.has(this.currentExamplePath);
+    const isPend = this.currentExamplePath && this._pendPaths.has(this.currentExamplePath);
+
+    favBtn.textContent = isFav ? '\u2605' : '\u2606';
+    favBtn.classList.toggle('fav-active', isFav);
+    pendBtn.classList.toggle('pend-active', isPend);
+  }
+
+  async _toggleFavorite() {
+    if (!this.currentExamplePath) return;
+    const path = this.currentExamplePath;
+
+    if (this._favPaths.has(path)) {
+      this._favPaths.delete(path);
+      await api.removeFavorite(path);
+    } else {
+      this._favPaths.add(path);
+      await api.addFavorite(path);
+    }
+    this._updateFavPendButtons();
+  }
+
+  async _togglePending() {
+    if (!this.currentExamplePath) return;
+    const path = this.currentExamplePath;
+
+    if (this._pendPaths.has(path)) {
+      this._pendPaths.delete(path);
+      await api.removePending(path);
+    } else {
+      this._pendPaths.add(path);
+      await api.addPending(path);
+    }
+    this._updateFavPendButtons();
+  }
+
+  _updateHiddenTabsButton() {
+    const btn = document.getElementById('btn-hidden-tabs');
+    const hidden = this.editor.getHiddenTabs();
+    btn.classList.toggle('hidden', hidden.length === 0);
+    if (hidden.length > 0) {
+      btn.textContent = `\u2261 ${hidden.length}`;
+    }
+  }
+
+  _showHiddenTabsMenu(e) {
+    const old = document.querySelector('.hidden-tabs-dropdown');
+    if (old) { old.remove(); return; }
+
+    const hidden = this.editor.getHiddenTabs();
+    if (hidden.length === 0) return;
+
+    const btn = e.currentTarget;
+    const rect = btn.getBoundingClientRect();
+
+    const menu = document.createElement('div');
+    menu.className = 'hidden-tabs-dropdown';
+    menu.style.position = 'fixed';
+    menu.style.top = rect.bottom + 4 + 'px';
+    menu.style.right = (window.innerWidth - rect.right) + 'px';
+
+    for (const filePath of hidden) {
+      const item = document.createElement('div');
+      item.className = 'hidden-tabs-dropdown-item';
+
+      const label = document.createElement('span');
+      label.className = 'tab-show-label';
+      label.textContent = filePath;
+      item.appendChild(label);
+
+      item.addEventListener('click', () => {
+        this.editor.showTab(filePath);
+        this._updateHiddenTabsButton();
+        menu.remove();
+      });
+      menu.appendChild(item);
+    }
+
+    const sep = document.createElement('div');
+    sep.className = 'hidden-tabs-dropdown-sep';
+    menu.appendChild(sep);
+
+    const showAll = document.createElement('div');
+    showAll.className = 'hidden-tabs-dropdown-all';
+    showAll.textContent = 'Mostrar todos';
+    showAll.addEventListener('click', () => {
+      this.editor.showAllTabs();
+      this._updateHiddenTabsButton();
+      menu.remove();
+    });
+    menu.appendChild(showAll);
+
+    document.body.appendChild(menu);
+
+    const dismiss = (ev) => {
+      if (!menu.contains(ev.target) && ev.target !== btn) {
+        menu.remove();
+        document.removeEventListener('mousedown', dismiss);
+      }
+    };
+    setTimeout(() => document.addEventListener('mousedown', dismiss), 0);
+  }
+
+  async _loadTopic(topicPath, topic) {
+    this.currentTopicPath = topicPath;
+    this._saveSession();
+
+    document.getElementById('current-topic-label').textContent =
+      topicPath.split('/').map(s => s.replace(/^(ch|sec|top)\d+-/, '').replace(/-/g, ' ')).join(' > ');
+
+    try {
+      const { content } = await api.fetchTheory(topicPath);
+      this.theory.render(content, topicPath);
+    } catch {
+      this.theory.render('*No hay teoria disponible para este topic.*', topicPath);
+    }
+
+    if (topic?.examples?.length > 0) {
+      const exampleList = [];
+      for (const name of topic.examples) {
+        try {
+          const { content } = await api.fetchExample(`${topicPath}/examples/${name}`);
+          const { frontmatter } = parseFrontmatter(content);
+          exampleList.push({ name, frontmatter, rawContent: content });
+        } catch {
+          exampleList.push({ name, frontmatter: {} });
+        }
+      }
+      this.gallery.render(exampleList, topicPath);
+    } else {
+      this.gallery.render([], topicPath);
+    }
+
+    this.gallery.show();
+    this.theory.hide();
+    this.exercisePanel.hide();
+  }
+
+  async _loadExample(examplePath) {
+    try {
+      const { content } = await api.fetchExample(examplePath);
+      const parsed = parseExample(content);
+      this.currentExamplePath = examplePath;
+      this.currentParsed = parsed;
+      this._originalParsed = parseExample(content);
+
+      if (parsed.error) {
+        this.console.clear();
+        this.console.appendError(parsed.error);
+        return;
+      }
+
+      const savedState = this._loadExerciseState(examplePath);
+      let filesToLoad = parsed.virtualFiles;
+      if (savedState) {
+        filesToLoad = savedState;
+      }
+
+      const lockedFiles = parsed.frontmatter.exercise_locked_files || [];
+      this.editor.loadFiles(filesToLoad, lockedFiles);
+
+      if (parsed.frontmatter.exercise) {
+        this.exercisePanel.show(parsed.frontmatter);
+      } else {
+        this.exercisePanel.hide();
+      }
+
+      this.gallery.hide();
+      this.theory.hide();
+      this._updateFavPendButtons();
+      this._saveSession();
+    } catch (err) {
+      this.console.clear();
+      this.console.appendError(`No se pudo cargar el ejemplo: ${err.message}`);
+    }
+  }
+
+  async _handleSolution(frontmatter, show) {
+    if (!show) {
+      this.editor.hideSolution();
+      return;
+    }
+
+    if (frontmatter.exercise_solution_example && this.currentTopicPath) {
+      const topicPath = this.currentExamplePath.split('/examples/')[0];
+      const solPath = `${topicPath}/examples/${frontmatter.exercise_solution_example}`;
+      try {
+        const { content } = await api.fetchExample(solPath);
+        const solParsed = parseExample(content);
+        if (solParsed.virtualFiles?.length > 0) {
+          this.editor.showSolution(solParsed.virtualFiles);
+        }
+      } catch {
+        this.console.appendError('No se pudo cargar la solucion');
+      }
+    } else if (frontmatter.exercise_solution_files) {
+      const solutionPaths = frontmatter.exercise_solution_files.split(',').map(s => s.trim());
+      const solutionFiles = this._originalParsed.virtualFiles
+        .filter(f => solutionPaths.includes(f.path));
+      if (solutionFiles.length > 0) {
+        this.editor.showSolution(solutionFiles);
+      }
+    }
+  }
+
+  _resetExercise() {
+    if (!this._originalParsed) return;
+    this.editor.resetToOriginal();
+    this._clearExerciseState(this.currentExamplePath);
+  }
+
+  _handleSave() {
+    if (!this.currentExamplePath) {
+      this._showToast('No hay ejemplo abierto', 'warn');
+      return;
+    }
+    this._saveExerciseState();
+    this._showToast('Guardado', 'ok');
+  }
+
+  _showToast(message, type = 'ok') {
+    const existing = document.getElementById('toast-notification');
+    if (existing) existing.remove();
+
+    const toast = document.createElement('div');
+    toast.id = 'toast-notification';
+    toast.className = `toast toast-${type}`;
+    toast.textContent = message;
+    document.body.appendChild(toast);
+
+    requestAnimationFrame(() => toast.classList.add('toast-visible'));
+    setTimeout(() => {
+      toast.classList.remove('toast-visible');
+      setTimeout(() => toast.remove(), 300);
+    }, 1500);
+  }
+
+  _saveExerciseState() {
+    if (!this.currentExamplePath) return;
+    const files = this.editor.getFiles();
+    const key = STORAGE_KEY_PREFIX + 'exercise:' + this.currentExamplePath;
+    try { localStorage.setItem(key, JSON.stringify(files)); } catch { /* quota */ }
+  }
+
+  _loadExerciseState(examplePath) {
+    const key = STORAGE_KEY_PREFIX + 'exercise:' + examplePath;
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    } catch { return null; }
+  }
+
+  _clearExerciseState(examplePath) {
+    if (!examplePath) return;
+    localStorage.removeItem(STORAGE_KEY_PREFIX + 'exercise:' + examplePath);
+  }
+
+  _saveSession() {
+    try {
+      localStorage.setItem(STORAGE_KEY_PREFIX + 'session', JSON.stringify({
+        topicPath: this.currentTopicPath,
+        examplePath: this.currentExamplePath,
+      }));
+    } catch { /* ignore */ }
+  }
+
+  async _runCurrentExample() {
+    if (!this.currentParsed) return;
+
+    this._saveExerciseState();
+    this.console.clear();
+    this.console.setRunning(true);
+
+    const btnRun = document.getElementById('btn-run');
+    const btnStop = document.getElementById('btn-stop');
+    btnRun.disabled = true;
+    btnStop.disabled = false;
+
+    const currentFiles = this.editor.getFiles();
+    const language = this.currentParsed.frontmatter.language;
+    const payload = {
+      language,
+      virtualFiles: currentFiles,
+      code: currentFiles.length === 1 ? currentFiles[0].code : undefined,
+      entry: this.currentParsed.frontmatter.entry,
+      args: this.currentParsed.frontmatter.args,
+      stdin: this.currentParsed.frontmatter.stdin,
+      timeout_ms: this.currentParsed.frontmatter.timeout_ms,
+      build: this.currentParsed.frontmatter.build,
+      cflags: this.currentParsed.frontmatter.cflags,
+      libraries: this.currentParsed.frontmatter.libraries,
+      release: this.currentParsed.frontmatter.release,
+      typescript: this.currentParsed.frontmatter.typescript,
+      package_manager: this.currentParsed.frontmatter.package_manager,
+      env: this.currentParsed.frontmatter.env,
+    };
+
+    let stderrBuffer = '';
+
+    try {
+      await api.runExample(payload, {
+        getAbortController: (ctrl) => { this._runAbortController = ctrl; },
+        onStdout: (text) => this.console.appendStdout(text),
+        onStderr: (text) => {
+          stderrBuffer += text;
+          this.console.appendStderr(text);
+        },
+        onPhase: (phase) => this.console.setPhase(phase),
+        onDone: (code) => {
+          this.console.appendSystem(`Proceso terminado con codigo ${code}`);
+          this.console.setRunning(false);
+          btnRun.disabled = false;
+          btnStop.disabled = true;
+
+          if (code !== 0 && stderrBuffer) {
+            const diags = parseDiagnostics(stderrBuffer, language);
+            const mapped = mapToEditorFiles(diags, currentFiles);
+            if (mapped.length > 0) {
+              this.console.appendSystem(`${mapped.length} error(es) detectado(s) en el codigo`);
+            }
+          }
+        },
+        onError: (msg) => {
+          this.console.appendError(msg);
+          this.console.setRunning(false);
+          btnRun.disabled = false;
+          btnStop.disabled = true;
+        },
+      });
+    } catch (err) {
+      this.console.appendError(err.message);
+      this.console.setRunning(false);
+      btnRun.disabled = false;
+      btnStop.disabled = true;
+    }
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => new App());

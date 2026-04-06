@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LearnSystems — Editor local de C, Rust, Go, Node.js</title>
+  <meta name="description" content="App local para aprender C, Rust, Go, Node.js, bases de datos y Docker" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div id="app">
+    <!-- Sidebar -->
+    <aside id="sidebar">
+      <div id="sidebar-header">
+        <h1 id="logo">LearnSystems</h1>
+      </div>
+      <div id="nav-tree"></div>
+      <div id="sidebar-actions">
+        <button id="btn-favorites" title="Favoritos">&#9733;</button>
+        <button id="btn-pending" title="Pendientes">&#9203;</button>
+      </div>
+    </aside>
+
+    <!-- Main content -->
+    <main id="main-content">
+      <!-- Top toolbar -->
+      <div id="toolbar">
+        <div id="toolbar-left">
+          <span id="current-topic-label">Sin topic seleccionado</span>
+        </div>
+        <div id="toolbar-center">
+          <button id="btn-gallery" class="toolbar-btn" title="Galeria">Galeria</button>
+          <button id="btn-theory" class="toolbar-btn" title="Teoria">Teoria</button>
+        </div>
+        <div id="toolbar-right">
+          <button id="btn-toggle-fav" class="toolbar-btn toolbar-icon" title="Marcar favorito">&#9734;</button>
+          <button id="btn-toggle-pend" class="toolbar-btn toolbar-icon" title="Marcar pendiente">&#9201;</button>
+          <span class="toolbar-separator"></span>
+          <button id="btn-hidden-tabs" class="toolbar-btn toolbar-icon hidden" title="Tabs ocultos">&#9776;</button>
+          <button id="btn-vim-toggle" class="toolbar-btn toolbar-icon" title="Toggle Vim mode">Vim</button>
+          <span class="toolbar-separator"></span>
+          <button id="btn-run" class="toolbar-btn btn-primary" title="Ejecutar (Ctrl+Enter)">&#9654; Run</button>
+          <button id="btn-stop" class="toolbar-btn btn-danger" title="Detener" disabled>&#9632; Stop</button>
+        </div>
+      </div>
+
+      <!-- Content area (switches between row/column for console position) -->
+      <div id="content-area" class="console-right">
+        <!-- Workspace -->
+        <div id="workspace">
+          <!-- Editor column -->
+          <div id="editor-column">
+            <div id="editor-tabs"></div>
+            <div id="editor-panels"></div>
+            <div id="vim-mode-indicator" class="hidden"></div>
+          </div>
+
+          <!-- Theory panel (hidden by default) -->
+          <div id="theory-panel" class="hidden">
+            <div id="theory-content"></div>
+          </div>
+
+          <!-- Gallery panel (hidden by default) -->
+          <div id="gallery-panel" class="hidden">
+            <div id="gallery-content"></div>
+          </div>
+        </div>
+
+        <!-- Console -->
+        <div id="console-container">
+          <div id="console-header">
+            <span id="console-title">Consola</span>
+            <span id="console-status"></span>
+            <button id="btn-console-position" title="Cambiar posicion de consola">&#8596;</button>
+            <button id="btn-console-copy" title="Copiar al clipboard">Copiar</button>
+            <button id="btn-console-clear" title="Limpiar">Limpiar</button>
+          </div>
+          <div id="console-output"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Dialogs -->
+  <dialog id="favorites-dialog">
+    <h2>Favoritos</h2>
+    <div id="favorites-list"></div>
+    <button class="dialog-close">Cerrar</button>
+  </dialog>
+
+  <dialog id="pending-dialog">
+    <h2>Pendientes</h2>
+    <div id="pending-list"></div>
+    <button class="dialog-close">Cerrar</button>
+  </dialog>
+
+  <!-- Health banner -->
+  <div id="health-banner" class="hidden"></div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

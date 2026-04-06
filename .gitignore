@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.favorites
+.pending
+.hiddens
+.vim_enable
+.clipboard_default
+*.log
+
+# Reference project (has its own repo)
+learnWeb/
+
+# Temp/cache
+/tmp/

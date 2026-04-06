@@ -1,0 +1,223 @@
+.editor-tab {
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+  border-right: 1px solid var(--border);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s;
+}
+
+.editor-tab:hover {
+  background: var(--bg-surface);
+}
+
+.editor-tab.active {
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  border-bottom: 2px solid var(--accent);
+}
+
+.editor-tab .tab-lang {
+  font-size: 10px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.cm-editor {
+  height: 100%;
+}
+
+.cm-editor .cm-scroller {
+  font-family: var(--font-mono) !important;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.cm-editor .cm-gutters {
+  background: var(--bg-secondary);
+  border-right: 1px solid var(--border);
+}
+
+.cm-editor.cm-focused {
+  outline: none;
+}
+
+/* ── Vim: panels, command line, search ── */
+.cm-panels,
+.cm-panels-bottom,
+.cm-panels-top {
+  background: var(--bg-secondary) !important;
+  color: #e0e0e0 !important;
+  border-color: var(--border) !important;
+}
+
+.cm-panels *,
+.cm-panel,
+.cm-panel * {
+  color: #e0e0e0 !important;
+  background-color: transparent !important;
+}
+
+.cm-panel input,
+.cm-panel input[type="text"] {
+  color: #ffffff !important;
+  background: var(--bg-surface) !important;
+  caret-color: #ffffff !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 3px !important;
+  padding: 2px 6px !important;
+  font-family: var(--font-mono) !important;
+  font-size: 13px !important;
+}
+
+/* ── Vim: visual selection — must beat One Dark's .cm-focused > .cm-scroller > .cm-selectionLayer ── */
+.cm-editor .cm-selectionLayer .cm-selectionBackground,
+.cm-editor.cm-focused .cm-selectionLayer .cm-selectionBackground,
+.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground,
+.cm-selectionBackground,
+.cm-editor .cm-selectionBackground,
+.cm-editor.cm-focused .cm-selectionBackground,
+.cm-editor .cm-line ::selection {
+  background: rgba(249, 226, 175, 0.35) !important;
+}
+
+.cm-selectionMatch {
+  background: rgba(250, 179, 135, 0.22) !important;
+}
+
+/* ── Tab context menu ── */
+.tab-context-menu {
+  position: fixed;
+  z-index: 9999;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 4px 0;
+  min-width: 140px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.tab-context-item {
+  padding: 6px 14px;
+  font-size: 12px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.tab-context-item:hover {
+  background: var(--bg-hover);
+}
+
+/* ── Hidden tabs dropdown ── */
+.hidden-tabs-dropdown {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 9999;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 4px 0;
+  min-width: 180px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.hidden-tabs-dropdown-item {
+  padding: 6px 14px;
+  font-size: 12px;
+  color: var(--text-primary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hidden-tabs-dropdown-item:hover {
+  background: var(--bg-hover);
+}
+
+.hidden-tabs-dropdown-item .tab-show-label {
+  font-family: var(--font-mono);
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hidden-tabs-dropdown-sep {
+  border-top: 1px solid var(--border);
+  margin: 4px 0;
+}
+
+.hidden-tabs-dropdown-all {
+  padding: 6px 14px;
+  font-size: 11px;
+  color: var(--accent);
+  cursor: pointer;
+  text-align: center;
+}
+
+.hidden-tabs-dropdown-all:hover {
+  background: var(--bg-hover);
+}
+
+/* ── Vim cursor colors ── */
+.cm-fat-cursor .cm-cursor,
+.cm-fat-cursor .cm-cursor-primary {
+  background-color: rgba(249, 226, 175, 0.75) !important;
+}
+
+.cm-cursor, .cm-cursor-primary {
+  border-left-color: #f9e2af !important;
+}
+
+/* ── Vim mode indicator ── */
+#vim-mode-indicator {
+  position: absolute;
+  bottom: 6px;
+  right: 10px;
+  z-index: 20;
+  padding: 3px 12px;
+  border-radius: 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  pointer-events: none;
+  transition: background 0.2s, color 0.2s;
+}
+
+#editor-column {
+  position: relative;
+}
+
+#vim-mode-indicator.vim-normal {
+  background: rgba(137, 180, 250, 0.20);
+  color: #89b4fa;
+  border: 1px solid rgba(137, 180, 250, 0.35);
+}
+
+#vim-mode-indicator.vim-insert {
+  background: rgba(166, 227, 161, 0.20);
+  color: #a6e3a1;
+  border: 1px solid rgba(166, 227, 161, 0.35);
+}
+
+#vim-mode-indicator.vim-visual {
+  background: rgba(249, 226, 175, 0.20);
+  color: #f9e2af;
+  border: 1px solid rgba(249, 226, 175, 0.35);
+}
+
+#vim-mode-indicator.vim-replace {
+  background: rgba(243, 139, 168, 0.20);
+  color: #f38ba8;
+  border: 1px solid rgba(243, 139, 168, 0.35);
+}

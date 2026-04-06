@@ -1,0 +1,85 @@
+.tree-chapter,
+.tree-section,
+.tree-topic {
+  cursor: pointer;
+  user-select: none;
+}
+
+.tree-chapter {
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tree-chapter:hover {
+  background: var(--bg-surface);
+}
+
+.tree-chapter .arrow {
+  font-size: 10px;
+  transition: transform 0.15s;
+  color: var(--text-muted);
+}
+
+.tree-chapter .arrow.open {
+  transform: rotate(90deg);
+}
+
+.tree-section {
+  padding: 4px 12px 4px 28px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.tree-section:hover {
+  background: var(--bg-surface);
+}
+
+.tree-topic {
+  padding: 3px 12px 3px 44px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.tree-topic:hover {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.tree-topic.active {
+  background: var(--bg-surface);
+  color: var(--accent);
+  border-right: 2px solid var(--accent);
+}
+
+.tree-children {
+  overflow: hidden;
+}
+
+.tree-children.collapsed {
+  display: none;
+}
+
+.tree-hidden {
+  opacity: 0.5;
+}
+
+.tree-toggle-hidden {
+  padding: 8px 12px;
+  font-size: 11px;
+  color: var(--text-muted);
+  cursor: pointer;
+  text-align: center;
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+}
+
+.tree-toggle-hidden:hover {
+  color: var(--accent);
+  background: var(--bg-surface);
+}

@@ -1,0 +1,141 @@
+#exercise-panel {
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 16px;
+  overflow-y: auto;
+  max-height: 220px;
+}
+
+.exercise-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.exercise-badge {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 3px 8px;
+  border-radius: 3px;
+  background: #2d3b20;
+  color: var(--green);
+}
+
+.exercise-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.exercise-instructions h4,
+.exercise-hints-section h4 {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.exercise-steps {
+  padding-left: 20px;
+  margin-bottom: 10px;
+}
+
+.exercise-steps li {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  margin-bottom: 3px;
+}
+
+.exercise-hints-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.btn-reveal-hint {
+  font-size: 11px;
+  padding: 3px 10px;
+  border-radius: var(--radius);
+  background: var(--bg-surface);
+  color: var(--yellow);
+  transition: background 0.15s;
+}
+
+.btn-reveal-hint:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.btn-reveal-hint:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.exercise-hints-list {
+  padding-left: 20px;
+  margin-bottom: 10px;
+}
+
+.exercise-hints-list li {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--yellow);
+  margin-bottom: 2px;
+  transition: opacity 0.3s, max-height 0.3s;
+}
+
+.exercise-hints-list li.hint-hidden {
+  opacity: 0;
+  max-height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+}
+
+.exercise-hints-list li.hint-revealed {
+  opacity: 1;
+  max-height: 40px;
+}
+
+.exercise-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.btn-show-solution,
+.btn-reset-exercise {
+  font-size: 11px;
+  padding: 4px 12px;
+  border-radius: var(--radius);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  transition: background 0.15s;
+}
+
+.btn-show-solution:hover,
+.btn-reset-exercise:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.btn-show-solution {
+  color: var(--green);
+}
+
+.editor-tab.locked::after {
+  content: '🔒';
+  font-size: 10px;
+  margin-left: 4px;
+}
+
+.editor-tab.solution {
+  color: var(--green);
+  border-left: 2px solid var(--green);
+}
