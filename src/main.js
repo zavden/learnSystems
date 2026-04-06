@@ -750,6 +750,12 @@ class App {
       cmake_generator: fm.cmake_generator,
       cmake_args: fm.cmake_args,
       pkg_config: fm.pkg_config,
+      docker_file: fm.docker_file,
+      docker_compose: fm.docker_compose,
+      docker_compose_file: fm.docker_compose_file,
+      docker_compose_service: fm.docker_compose_service,
+      docker_keep: fm.docker_keep,
+      docker_build_timeout_ms: fm.docker_build_timeout_ms,
     };
 
     const hasDb = !!fm.database;

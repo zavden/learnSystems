@@ -10,6 +10,8 @@ description: >-
 
 Guía para trabajar en el **código** de la aplicación LearnSystems. El proyecto está pensado como **herramienta personal de aprendizaje**: la arquitectura puede evolucionar; este skill describe el estado actual del repo y dónde tocar para cada tipo de cambio.
 
+**Versión de referencia del proyecto:** **1.0** (`dockerRunner.js`: Dockerfile y Compose; pre-pull `LEARN_SYSTEMS_DOCKER_PULL_IMAGES` en `server.js`; `getComposeInvoke` en health).
+
 ## Propósito y alcance
 
 - **Qué es LearnSystems**: editor local (navegador) + servidor Node que compila/ejecuta código y sirve material didáctico en Markdown.
@@ -35,7 +37,7 @@ Si añades una capacidad nueva (nuevo lenguaje, nueva API, nuevo panel), actuali
 │  Node (server.js) — Express en puerto 3000                      │
 │    Rutas REST: tree, example, theory, create, run, stop, clean, … │
 │    POST /api/run — SSE (stdout/stderr, fases, done)             │
-│    Runners: escriben temp dir, spawn procesos, opcional DB      │
+│    Runners: escriben temp dir, spawn procesos; Docker/Podman; DB │
 │    material/ — lectura/escritura solo bajo validación de path   │
 └─────────────────────────────────────────────────────────────────┘
 ```
@@ -77,7 +79,7 @@ Si añades una capacidad nueva (nuevo lenguaje, nueva API, nuevo panel), actuali
 | `src/utils/api.js` | Cliente HTTP + lectura SSE; `runClean()` → `POST /api/clean` |
 | `src/utils/buildCleanDetect.js` | `shouldShowCleanButton(language, virtualFiles)` para el boton Clean tmp |
 | `src/utils/markdown/` | `parseFrontmatter`, parsers de ejemplos, constantes |
-| `src/utils/runner/` | `databaseManager.js`; `buildSystemRunner.js` (`runMake`, `runCmake`, `cleanMake`, `cleanCmake`) |
+| `src/utils/runner/` | `databaseManager.js` (`getContainerCli`); `buildSystemRunner.js` (`runMake`, `runCmake`, `cleanMake`, `cleanCmake`); `dockerRunner.js` (`runDocker`) |
 | `src/editor/` | Vim, diagnostics, completions, hop, idiomas CM6 |
 
 ## API HTTP (referencia)

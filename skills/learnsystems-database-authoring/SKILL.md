@@ -10,6 +10,8 @@ description: >-
 
 Guía para **ejemplos que usan PostgreSQL o MySQL** desde Node (u otros lenguajes con drivers) mientras aprendes SQL y conexiones reales.
 
+**Versión de referencia del proyecto:** **1.0** (mismo motor Docker/Podman que el runner `language: docker` y Compose en health).
+
 El diseño es **consciente**: los contenedores son largos; cada **ejecución** del ejemplo puede crear una base **dedicada** con nombre `learn_<hash>` para no pisar datos entre runs. Si el run **falla** después de crear la DB, el servidor intenta **eliminar** esa base para no dejar basura. Si el run **termina bien**, la base **no se borra** automáticamente para que puedas usar el **DatabaseInspector** (tab **DB** en la consola) con la misma instancia.
 
 **Importante**: revisa `server.js` y `src/utils/runner/databaseManager.js` si el comportamiento cambia; este documento describe la intención y el flujo típico.

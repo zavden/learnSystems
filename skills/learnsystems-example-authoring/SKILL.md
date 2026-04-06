@@ -11,6 +11,8 @@ description: >-
 
 Guía para **crear y mantener ejemplos ejecutables** en LearnSystems. El material vive en `material/` como archivos `.md`; el servidor los parsea, el editor los muestra como tabs y los runners los ejecutan.
 
+**Versión de referencia del proyecto:** **1.0** (Dockerfile y Compose opcional en `language: docker`; ver `README.md`).
+
 Este skill es **didáctico y operativo**: está pensado para un uso personal de aprendizaje; el sistema puede cambiar — cuando cambies el formato, actualiza también `GUIA_LEARN_SYSTEMS.md` o este archivo.
 
 ## Relación con otros skills
@@ -129,7 +131,13 @@ Los compiladores dejan **`.o`**, bibliotecas, carpetas `build/`, etc. en el dire
 - **UI**: `Console.setCleanBuildVisible`, boton `#btn-console-clean-build` en `index.html`; el editor notifica cambios de contenido (`onVirtualFilesChange` en `Editor.js`) para recalcular si el Makefile sigue teniendo `clean:`.
 - Mas detalle operativo: seccion **Cache y directorio temporal** y subsecciones Make/CMake en el **README** del repo.
 
-### 9. Fase 16 (syllabus: enlace C, timeout, referencia de terminal)
+### 9. Docker (`language: docker`, Fase 12)
+
+- Multi-file con al menos **`Dockerfile`** (u otra ruta con **`docker_file`**). El servidor usa **`docker`** o **`podman`** (`getContainerCli()` en `databaseManager.js`), crea la red **`learn-systems-net`** si no existe, hace **`build`** y **`run --rm`** en esa red.
+- Frontmatter util: **`docker_build_timeout_ms`**, **`timeout_ms`** (run), **`docker_keep`**, **`args`** (argumentos tras el nombre de imagen).
+- Codigo: `src/utils/runner/dockerRunner.js`. Plantilla **docker-hello**; material de ejemplo: `material/ch09-docker/.../top01-hello/`. Detalle en **README** (subseccion Docker).
+
+### 10. Fase 16 (syllabus: enlace C, timeout, referencia de terminal)
 
 Topic **`material/ch08-fase16/sec01-syllabus/top01-syllabus/`**:
 
@@ -248,7 +256,7 @@ Claves conocidas por el parser (`KNOWN_METADATA_KEYS` en `constants.js`). No tod
 | `cargo_features`, `release` | Rust. |
 | `go_build_flags` | Go. |
 | `node_version`, `package_manager`, `typescript`, `tsconfig` | Node/TS. |
-| `docker_image`, `docker_compose`, `docker_keep` | Docker (fases futuras / avanzadas). |
+| `docker_image`, `docker_file`, `docker_build_timeout_ms`, `docker_keep`, `docker_compose`, `docker_compose_file`, `docker_compose_service` | Runner Docker / Compose (`language: docker`). |
 | `database`, `db_*` | Ver skill database. |
 | `make_target`, `make_flags` | Solo `language: make`. |
 | `cmake_build_dir`, `cmake_generator`, `cmake_args` | Solo `language: cmake`. |

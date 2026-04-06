@@ -10,6 +10,8 @@ description: >-
 
 Guía para escribir **teoría** en LearnSystems: archivos `main.md` asociados a un **topic** (unidad didáctica que también puede tener ejemplos ejecutables en `examples/`).
 
+**Versión de referencia del proyecto:** **1.0**.
+
 El sistema está pensado para **aprendizaje personal**: puedes iterar el estilo (más narrativo, más tablas, más código) sin romper la app mientras respetes el frontmatter opcional y la sintaxis de embeds.
 
 ## Qué es un «topic»

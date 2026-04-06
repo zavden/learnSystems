@@ -8,6 +8,8 @@ Roadmap basado en `GUIA_LEARN_SYSTEMS.md` y `learnWeb/` como referencia.
 
 | Versión | Enfoque principal |
 |--------|-------------------|
+| **1.0** | Primera version estable del producto: mismo alcance funcional que 0.6; documentacion de **alcance** frente al temario (`THEORY/ALCANCE_APP_LEARNSYSTEMS.md`); contenido **THEORY** en repo; version bump en `package.json`, README y skills |
+| **0.6** | Docker en `material/`: **Compose** en virtual files (Fase 12.7), **pre-pull** de imagenes al arrancar (12.8, `LEARN_SYSTEMS_DOCKER_PULL_IMAGES`), **`/api/health`** con disponibilidad de Compose; payload cliente `docker_compose_*`; ejemplo `ex02-docker-compose`; skills y README alineados |
 | **0.5** | Fase 16 en `material/` (ch08 `top01-syllabus`), `POST /api/clean` + boton **Clean tmp** (Make/CMake), `buildCleanDetect.js`, documentacion sidebar/tmp/cache y skills/README ampliados |
 | **0.4** | DB + Make/CMake, inspector SQL, persistencia con snapshotHash, sidebar ejemplo activo, skills/README ampliados, material Go/TS multi-archivo y ch06–ch07 |
 | **0.3** | Creación de contenido, archivos por ejemplo, preview con sintaxis, UX sidebar/galería/diálogos |
@@ -172,14 +174,39 @@ El temario largo vive en **`THEORY/BLOQUE_*.md` y capítulos** como **referencia
 
 ---
 
-## Fase 12: Docker como topic
+## Fase 12: Docker como topic (sandbox de ejecucion)
 
-- [ ] **12.1** `src/utils/runner/dockerRunner.js`
-- [ ] **12.2** Network aislada `learn-systems-net`
-- [ ] **12.3** Soporte de Dockerfile y `docker-compose.yml`
-- [ ] **12.4** Pre-pull de imagenes comunes al arrancar
-- [ ] **12.5** Cleanup de imagenes despues de cada run
-- [ ] **12.6** Templates en `docker-templates/`
+**Objetivo**: que un ejemplo `.md` pueda describir un **contexto Docker** (Dockerfile y/o archivos de apoyo), construir una imagen y ejecutar un contenedor **aislado**, reutilizando la consola SSE. Sirve de base para acercar herramientas del temario (GDB, strace, entornos con toolchain fija) **sin** dar shell libre al host.
+
+**Por que**: el temario `THEORY/BLOQUE_*.md` asume muchas herramientas de sistema; un contenedor por run limita superficie y permite imagenes con herramientas preinstaladas (ver discusion previa: no basta con una “terminal virtual” en el front).
+
+**Dependencias**: Docker o Podman con API de linea de comandos compatible (`docker` en `PATH` o variable de entorno documentada). Linux; red solo localhost salvo decision explicita.
+
+### Ruta recomendada (orden de implementacion)
+
+1. **Contrato y parser**: nuevo `language` (p. ej. `docker`) o claves en frontmatter (`dockerfile:`, `docker_context`, `docker_run_args`, `timeout_ms`). Parser en `src/utils/markdown/` + `KNOWN_METADATA_KEYS`.
+2. **Runner minimo**: `src/utils/runner/dockerRunner.js` — escribir virtual files a un directorio de build, `docker build` (tag unico por hash de contenido), `docker run --rm` con timeout y captura stdout/stderr. Sin compose aun.
+3. **Red aislada**: crear/usar red Docker **`learn-systems-net`** (idempotente al arrancar o antes del primer run); contenedores del runner solo en esa red; sin publicar puertos al host salvo opt-in muy acotado.
+4. **Integracion servidor**: registrar runner en `server.js` (mismo patron que `runMake`), SSE, abort con `/api/stop` si aplica.
+5. **Integracion cliente**: payload en `main.js`, boton Run; mensajes de error claros si Docker no esta disponible.
+6. **Cleanup**: tras cada run, eliminar contenedor ( `--rm` ); opcional `docker image rm` de la tag del hash si se quiere no acumular imagenes; documentar politica.
+7. **docker-compose.yml** (opcional / subfase): multi-servicio solo si hace falta; mas complejo — dejar como **12.x** despues del flujo Dockerfile+run estable.
+8. **Pre-pull**: al arranque del servidor, lista configurable de imagenes base (env o config) para `docker pull` en segundo plano; fallo no fatal.
+9. **Templates**: carpeta `docker-templates/` con Dockerfiles minimos y snippet en `exampleTemplates.js` + entrada en CreateDialog.
+10. **Material + docs**: un topic de prueba en `material/`, parrafos en **README** y **skills** (`learnsystems-example-authoring`, `learnsystems-repo-editing`).
+
+### Checklist
+
+- [x] **12.1** Frontmatter + parser: `language: docker`, `KNOWN_METADATA_KEYS` (`docker_file`, `docker_build_timeout_ms`, `docker_keep`, …)
+- [x] **12.2** `dockerRunner.js`: build + run, timeout, `--rm`, logs a SSE
+- [x] **12.3** Red **`learn-systems-net`** y uso en `docker run` (env `LEARN_SYSTEMS_DOCKER_NETWORK`)
+- [x] **12.4** `server.js`: `pickRunner('docker')`, `getContainerCli()` exportado desde `databaseManager.js`, health lista `docker`/`podman`
+- [x] **12.5** Cliente: payload en `main.js` (docker_*); error claro si falta CLI (lanza desde runner)
+- [x] **12.6** Cleanup: `docker rmi` de la tag salvo `docker_keep`; contenedor `--rm`
+- [x] **12.7** (Opcional) Soporte **`docker-compose.yml`** en el mismo modelo de virtual files
+- [x] **12.8** (Opcional) Pre-pull de imagenes base al arrancar
+- [x] **12.9** `docker-templates/hello-alpine/` + plantilla **docker-hello** en CreateDialog (categoria Docker)
+- [x] **12.10** README (seccion Docker) + ejemplo `material/ch09-docker/sec01-dockerfile/top01-hello/` — **skills**: ampliar cuando se estabilice la API
 
 ---
 

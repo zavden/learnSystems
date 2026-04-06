@@ -1,6 +1,6 @@
 # LearnSystems
 
-**Versión 0.5.0**
+**Versión 1.0.0**
 
 App local para aprender **C, Rust, Go y Node.js** de forma simultanea con un editor de codigo, compilacion en vivo y streaming de salida.
 
@@ -18,6 +18,7 @@ LearnSystems es un editor de codigo local con:
 - Favoritos, pendientes y capitulos ocultos
 - Modo Vim con indicador de modo, leader key (Space) y motions
 - Consola redimensionable y posicionable (derecha/abajo); para ejemplos **Make** / **CMake** con objetivo de limpieza, boton **Clean tmp** (`make clean` / `cmake --build … --target clean` en el directorio temporal del ejemplo)
+- Ejemplos **`language: docker`** con **Dockerfile** o **Compose** (fichero compose en virtual files, servicio configurable); red **`learn-systems-net`**; pre-pull opcional de imagenes base al arrancar el servidor (**`LEARN_SYSTEMS_DOCKER_PULL_IMAGES`**)
 
 ## Requisitos
 
@@ -270,6 +271,90 @@ Los ejemplos **con base de datos** (`database:` en el frontmatter) suelen ser mu
 - Fases: **`cmake -S . -B <buildDir>`** ( **`cmake_build_dir`**, por defecto `build`), luego **`cmake --build`**.
 - **`entry`** en el frontmatter debe apuntar al ejecutable generado (por defecto **`build/hello`**). Si el binario no existe, el servidor muestra un mensaje orientando a ajustar `entry`.
 - **Limpieza en consola**: para ejemplos CMake el boton **Clean tmp** esta **siempre** disponible (CMake define el target **`clean`** tras configurar). El servidor ejecuta **`cmake --build <cmake_build_dir> --target clean`**. Si aun no existe el directorio de build (no has ejecutado el ejemplo al menos una vez), la API devuelve salida de error explicando que hay que generar el build antes.
+
+#### Docker (`language: docker`)
+
+**Requisitos y flujo**
+
+- **Exige** multi-file: al menos un **`Dockerfile`** (ruta por defecto **`docker_file: Dockerfile`**), salvo que actives el flujo **Compose** (abajo), donde el build lo define el propio compose.
+- El servidor usa el mismo CLI que para las bases de datos (**`docker`** o **`podman`**, lo primero disponible en `PATH`). Los comandos de esta seccion se escriben como **`docker`**; con Podman son equivalentes (`podman build`, `podman run`, `podman image prune`, etc.).
+- Fases: creacion idempotente de la red **`learn-systems-net`** (o el nombre en **`LEARN_SYSTEMS_DOCKER_NETWORK`**), **`docker build -t learn-systems/ex:<hash> ...`**, luego **`docker run --rm --network=...`** (sin publicar puertos al host por defecto).
+- **`docker_build_timeout_ms`**: tiempo maximo del **build** (por defecto 180 s o `LEARN_SYSTEMS_DOCKER_BUILD_TIMEOUT`); **`timeout_ms`**: tiempo del **`run`** del contenedor.
+- **`docker_keep: true`**: no ejecuta **`docker rmi`** (Dockerfile) ni **`compose down --rmi local`** (Compose) al terminar (depuracion).
+- **`args`**: argumentos extra pasados al final de **`docker run`** o de **`compose run`** (despues del nombre de servicio en Compose).
+- **Compose (opcional)**: con **`docker_compose: true`** (o ruta al fichero, p. ej. **`compose.yaml`**) el runner usa **`docker compose`** o **`docker-compose`**: **`compose build`**, luego **`compose run --rm`** del servicio **`docker_compose_service`** (por defecto **`app`**). El fichero por defecto es **`docker-compose.yml`**; puedes fijar otro con **`docker_compose_file`**. En el YAML, enlaza el servicio a la red externa **`learn-systems-net`** (mismo nombre que la red del runner). **`GET /api/health`** incluye **`compose.ok`** si Compose esta disponible.
+- **Pre-pull al arrancar (opcional)**: variable **`LEARN_SYSTEMS_DOCKER_PULL_IMAGES`**: lista de imagenes separadas por comas o espacios; tras abrir el puerto HTTP el servidor ejecuta **`pull`** en segundo plano (fallos no fatales). Sirve para calentar caches de **`FROM`** habituales.
+- Plantilla **Docker — Alpine hola** en *Nuevo ejemplo*; material de ejemplo: `material/ch09-docker/sec01-dockerfile/top01-hello/` (incluye **`ex02-docker-compose`**). Referencia de Dockerfile: `docker-templates/hello-alpine/`.
+- **CMD y shell**: si usas `CMD ["sh","-c","echo Hola (curso)"]`, el texto tras `-c` lo interpreta `sh` y los **parentesis** pueden disparar subshell (`unexpected "("`). Prefiere **`CMD ["echo", "Hola (curso)"]`** (forma exec sin shell) o entrecomilla bien dentro de `-c`.
+
+**Disco, imagenes y contenedores (como se gestiona el espacio)**
+
+El motor de contenedores almacena **capas** reutilizables; LearnSystems solo orquesta **build** y **run**. No sustituye el mantenimiento ocasional del almacenamiento local del motor.
+
+| Recurso | Que hace LearnSystems | Que queda en disco despues |
+|---------|------------------------|----------------------------|
+| **Capas base** (`FROM alpine`, `FROM ubuntu`, …) | `docker build` **descarga** las capas si no estan en cache | **Se conservan** en la store del motor (compartidas entre muchos builds). **No** se borran al terminar un run. |
+| **Imagen del ejemplo** (`learn-systems/ex:<hash>`) | Tras el run, **`docker rmi -f`** de esa etiqueta (salvo **`docker_keep: true`**) | La etiqueta **desaparece**; las capas que solo usaba esa imagen pueden quedar **dangling** hasta un `prune`. Las capas compartidas con `alpine` u otras imagenes **siguen** referenciadas. |
+| **Contenedor** | **`docker run --rm`**: al terminar el proceso principal, el contenedor se **elimina** | No deberia quedar el contenedor de un run normal. Si el proceso queda colgado o matas el CLI a mano, puede quedar un contenedor; ver mas abajo. |
+| **Red `learn-systems-net`** | Se crea una vez si no existe | **Persiste** (compartida con otros usos y con `docker compose` del curso). Casi no ocupa espacio. |
+
+**Las imagenes base descargadas se mantienen** a proposito: el motor reutiliza esas capas en el siguiente `docker build` (mismo `FROM` = sin descargar de nuevo). El espacio total depende de cuantas bases distintas uses y de cuantos `FROM` distintos hayas acumulado en el tiempo.
+
+**Borrar contenedores manualmente**
+
+Con un run normal, **`--rm`** ya borra el contenedor al salir. Si algo falla de forma brusca o queda un contenedor sin terminar:
+
+```bash
+docker ps -a
+docker rm -f <id_o_nombre>
+```
+
+Los nombres que usa el runner son del estilo **`ls-ex-<prefijo>`** (definido en `src/utils/runner/dockerRunner.js`). Con Podman: **`podman ps -a`** y **`podman rm -f`**.
+
+**Liberar espacio en imagenes (sin tocar el proyecto LearnSystems)**
+
+Orden de **menos a mas agresivo**; lee la ayuda de tu version (`docker system prune --help`) antes de usar `-a` o `--volumes`.
+
+1. **Solo imagenes sin etiqueta (dangling)** — suele ser seguro tras muchos builds:
+
+   ```bash
+   docker image prune -f
+   ```
+
+2. **Todas las imagenes no usadas por un contenedor** (puede incluir bases que ya no referencias):
+
+   ```bash
+   docker image prune -a
+   ```
+
+3. **Limpieza amplia** del motor: contenedores parados, redes no usadas, imagenes no usadas, cache de build (segun version):
+
+   ```bash
+   docker system prune
+   ```
+
+4. **Muy agresivo** — incluye imagenes no usadas por contenedores; puede borrar bases que luego volveras a descargar en el siguiente `docker build`:
+
+   ```bash
+   docker system prune -a --volumes
+   ```
+
+   **`--volumes`** elimina **volúmenes** no usados; puede afectar a datos de otros proyectos (p. ej. Postgres en otros contenedores). Usalo solo si entiendes el impacto.
+
+Con **Podman**: `podman image prune`, `podman system prune`, mismas ideas.
+
+**Inspeccionar uso de disco (orientativo)**
+
+```bash
+docker system df
+docker system df -v
+```
+
+**Resumen**
+
+- Las **bases** (`alpine`, etc.) **siguen en cache**; es el comportamiento normal del motor.
+- LearnSystems **quita la etiqueta** `learn-systems/ex:<hash>` despues del run (salvo `docker_keep`), no vacia por completo la cache de bases.
+- Para **recuperar gigas** a largo plazo, usa **`prune`** cuando te convenga; no es obligatorio tras cada ejemplo.
 
 ### Detalles transversales
 

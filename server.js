@@ -11,6 +11,8 @@ import {
   checkDatabaseContainers, listTemplates, inspectDatabase, queryDatabase,
 } from './src/utils/runner/databaseManager.js';
 import { createBuildSystemRunners } from './src/utils/runner/buildSystemRunner.js';
+import { createDockerRunner, getComposeInvoke } from './src/utils/runner/dockerRunner.js';
+import { getContainerCli } from './src/utils/runner/databaseManager.js';
 
 const execAsync = promisify(exec);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -49,13 +51,50 @@ async function checkToolchains() {
     { name: 'cmake', cmd: 'cmake --version' },
     { name: 'pkg-config', cmd: 'pkg-config --version' },
   ];
-  return Promise.all(tools.map(t => checkTool(t.name, t.cmd)));
+  const base = await Promise.all(tools.map(t => checkTool(t.name, t.cmd)));
+  const cli = getContainerCli();
+  if (cli) {
+    const { stdout } = await execAsync(`${cli} --version`);
+    base.push({ name: cli, ok: true, version: stdout.trim().split('\n')[0] });
+  } else {
+    base.push({ name: 'docker', ok: false });
+  }
+  return base;
+}
+
+/** Imagenes a precargar tras el listen (no bloquea el arranque). Lista en LEARN_SYSTEMS_DOCKER_PULL_IMAGES (comas o espacios). */
+async function prePullDockerImagesOnStartup() {
+  const cli = getContainerCli();
+  if (!cli) return;
+  const raw = process.env.LEARN_SYSTEMS_DOCKER_PULL_IMAGES;
+  if (raw === undefined || raw === null || String(raw).trim() === '') return;
+  const images = String(raw).split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
+  for (const img of images) {
+    if (!/^[a-zA-Z0-9._\-/:@]+$/.test(img)) {
+      console.warn(`[learn-systems] Pre-pull omitido (caracteres no permitidos): ${img}`);
+      continue;
+    }
+    try {
+      console.log(`[learn-systems] Pre-pull: ${img}`);
+      await execAsync(`${cli} pull ${img}`, { timeout: 600000, maxBuffer: 10 * 1024 * 1024 });
+      console.log(`[learn-systems] Pre-pull ok: ${img}`);
+    } catch (e) {
+      console.warn(`[learn-systems] Pre-pull fallo (${img}): ${e.message}`);
+    }
+  }
 }
 
 app.get('/api/health', async (_req, res) => {
   const toolchains = await checkToolchains();
   const missing = toolchains.filter(t => !t.ok);
-  res.json({ toolchains, ok: missing.length === 0 });
+  const composeInv = getComposeInvoke();
+  res.json({
+    toolchains,
+    ok: missing.length === 0,
+    compose: composeInv
+      ? { ok: true, exe: composeInv.exe, plugin: composeInv.prefix[0] === 'compose' }
+      : { ok: false },
+  });
 });
 
 // --- Material tree ---
@@ -514,6 +553,14 @@ const { runMake, runCmake, cleanMake, cleanCmake } = createBuildSystemRunners({
   DEFAULT_TIMEOUT,
 });
 
+const { runDocker } = createDockerRunner({
+  hashFiles,
+  ensureTmpDir,
+  writeVirtualFiles,
+  spawnProcess,
+  DEFAULT_TIMEOUT,
+});
+
 function pickRunner(language) {
   switch (language) {
     case 'go': return runGo;
@@ -521,6 +568,7 @@ function pickRunner(language) {
     case 'rust': return runRust;
     case 'make': return runMake;
     case 'cmake': return runCmake;
+    case 'docker': return runDocker;
     case 'node':
     case 'javascript':
     case 'typescript':
@@ -864,6 +912,9 @@ async function startup() {
 
   app.listen(PORT, '127.0.0.1', () => {
     console.log(`[learn-systems] Server en http://127.0.0.1:${PORT}`);
+    setImmediate(() => {
+      prePullDockerImagesOnStartup().catch(() => {});
+    });
   });
 }
 

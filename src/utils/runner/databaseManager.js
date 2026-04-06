@@ -197,7 +197,8 @@ export async function cleanupOrphanDatabases() {
   } catch { /* mysql not running */ }
 }
 
-function detectEngine() {
+/** CLI `docker` o `podman` si existe en PATH (compartido con runner Docker de ejemplos). */
+export function getContainerCli() {
   for (const cmd of ['docker', 'podman']) {
     try {
       execSync(`${cmd} --version`, { stdio: 'ignore' });
@@ -208,7 +209,7 @@ function detectEngine() {
 }
 
 export async function checkDatabaseContainers() {
-  const engine = detectEngine();
+  const engine = getContainerCli();
   if (!engine) return { ok: false, engine: null, postgres: false, mysql: false };
 
   let pgOk = false;

@@ -580,6 +580,33 @@ int main(void) {
 `;
     },
   },
+
+  'docker-hello': {
+    label: 'Docker — Alpine hola',
+    language: 'docker',
+    mode: 'multi-file',
+    generate: (name) => {
+      const desc = fmYamlText(name, 'Docker Alpine minimo');
+      return `---
+language: docker
+mode: multi-file
+example_description: "${desc}"
+example_stage: minimal
+docker_build_timeout_ms: 180000
+timeout_ms: 30000
+---
+
+## @file Dockerfile
+## @lang dockerfile
+## @role manifest
+
+\`\`\`dockerfile
+FROM alpine:3.19
+CMD ["echo", "Hello from Docker (LearnSystems)"]
+\`\`\`
+`;
+    },
+  },
 };
 
 export function getExerciseTemplatesList() {
@@ -740,6 +767,7 @@ export function getTemplatesByCategory() {
     'Rust': [],
     'Node.js / TypeScript': [],
     'Make / CMake': [],
+    'Docker': [],
     'Ejercicios': [],
   };
 
@@ -754,6 +782,8 @@ export function getTemplatesByCategory() {
       categories['Rust'].push({ id, ...tpl });
     } else if (tpl.language === 'make' || tpl.language === 'cmake') {
       categories['Make / CMake'].push({ id, ...tpl });
+    } else if (tpl.language === 'docker') {
+      categories['Docker'].push({ id, ...tpl });
     } else {
       categories['Node.js / TypeScript'].push({ id, ...tpl });
     }
