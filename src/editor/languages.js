@@ -31,6 +31,9 @@ const LANGUAGE_MAP = {
   shell: () => StreamLanguage.define(shell),
   bash: () => StreamLanguage.define(shell),
   sh: () => StreamLanguage.define(shell),
+  makefile: () => StreamLanguage.define(shell),
+  make: () => StreamLanguage.define(shell),
+  cmake: () => cpp(),
 };
 
 export function getLanguageExtension(lang) {

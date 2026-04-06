@@ -1,3 +1,13 @@
+/** Texto seguro para frontmatter en una linea (comillas YAML). */
+export function fmYamlText(s, fallback = '') {
+  const raw = s != null && String(s).trim() ? String(s) : fallback;
+  return raw
+    .replace(/\r\n/g, '\n')
+    .replace(/\n+/g, ' || ')
+    .replace(/"/g, "'")
+    .trim();
+}
+
 export const TEMPLATES = {
   'go-single': {
     label: 'Go — single file',
@@ -309,15 +319,22 @@ console.log(greeting);
     language: 'go',
     mode: 'single',
     isExercise: true,
-    generate: (name) => `---
+    generate: (name, opts = {}) => {
+      const desc = fmYamlText(opts.exerciseDescription ?? name, name);
+      const title = fmYamlText(opts.exerciseTitle ?? name, name);
+      const instr = fmYamlText(opts.instructions, 'Paso 1 || Paso 2 || Paso 3');
+      const hints = fmYamlText(opts.hints, 'Pista 1 || Pista 2');
+      const locked = (opts.lockedFiles || '').trim();
+      const lockedLine = locked ? `exercise_locked_files: ${locked}\n` : '';
+      return `---
 language: go
-example_description: "${name}"
+example_description: "${desc}"
 example_stage: exercise
 exercise: true
-exercise_title: "${name}"
-exercise_instructions: "Paso 1 || Paso 2 || Paso 3"
-exercise_hints: "Pista 1 || Pista 2"
----
+exercise_title: "${title}"
+exercise_instructions: "${instr}"
+exercise_hints: "${hints}"
+${lockedLine}---
 
 # Go
 
@@ -331,7 +348,8 @@ func main() {
     fmt.Println("Implementa el ejercicio")
 }
 \`\`\`
-`,
+`;
+    },
   },
 
   'exercise-c': {
@@ -339,15 +357,22 @@ func main() {
     language: 'c',
     mode: 'single',
     isExercise: true,
-    generate: (name) => `---
+    generate: (name, opts = {}) => {
+      const desc = fmYamlText(opts.exerciseDescription ?? name, name);
+      const title = fmYamlText(opts.exerciseTitle ?? name, name);
+      const instr = fmYamlText(opts.instructions, 'Paso 1 || Paso 2 || Paso 3');
+      const hints = fmYamlText(opts.hints, 'Pista 1 || Pista 2');
+      const locked = (opts.lockedFiles || '').trim();
+      const lockedLine = locked ? `exercise_locked_files: ${locked}\n` : '';
+      return `---
 language: c
-example_description: "${name}"
+example_description: "${desc}"
 example_stage: exercise
 exercise: true
-exercise_title: "${name}"
-exercise_instructions: "Paso 1 || Paso 2 || Paso 3"
-exercise_hints: "Pista 1 || Pista 2"
----
+exercise_title: "${title}"
+exercise_instructions: "${instr}"
+exercise_hints: "${hints}"
+${lockedLine}---
 
 # C
 
@@ -360,7 +385,8 @@ int main(void) {
     return 0;
 }
 \`\`\`
-`,
+`;
+    },
   },
 
   'exercise-rust': {
@@ -368,15 +394,22 @@ int main(void) {
     language: 'rust',
     mode: 'single',
     isExercise: true,
-    generate: (name) => `---
+    generate: (name, opts = {}) => {
+      const desc = fmYamlText(opts.exerciseDescription ?? name, name);
+      const title = fmYamlText(opts.exerciseTitle ?? name, name);
+      const instr = fmYamlText(opts.instructions, 'Paso 1 || Paso 2 || Paso 3');
+      const hints = fmYamlText(opts.hints, 'Pista 1 || Pista 2');
+      const locked = (opts.lockedFiles || '').trim();
+      const lockedLine = locked ? `exercise_locked_files: ${locked}\n` : '';
+      return `---
 language: rust
-example_description: "${name}"
+example_description: "${desc}"
 example_stage: exercise
 exercise: true
-exercise_title: "${name}"
-exercise_instructions: "Paso 1 || Paso 2 || Paso 3"
-exercise_hints: "Pista 1 || Pista 2"
----
+exercise_title: "${title}"
+exercise_instructions: "${instr}"
+exercise_hints: "${hints}"
+${lockedLine}---
 
 # Rust
 
@@ -386,7 +419,8 @@ fn main() {
     println!("Implementa el ejercicio");
 }
 \`\`\`
-`,
+`;
+    },
   },
 
   'exercise-node': {
@@ -394,15 +428,22 @@ fn main() {
     language: 'node',
     mode: 'single',
     isExercise: true,
-    generate: (name) => `---
+    generate: (name, opts = {}) => {
+      const desc = fmYamlText(opts.exerciseDescription ?? name, name);
+      const title = fmYamlText(opts.exerciseTitle ?? name, name);
+      const instr = fmYamlText(opts.instructions, 'Paso 1 || Paso 2 || Paso 3');
+      const hints = fmYamlText(opts.hints, 'Pista 1 || Pista 2');
+      const locked = (opts.lockedFiles || '').trim();
+      const lockedLine = locked ? `exercise_locked_files: ${locked}\n` : '';
+      return `---
 language: node
-example_description: "${name}"
+example_description: "${desc}"
 example_stage: exercise
 exercise: true
-exercise_title: "${name}"
-exercise_instructions: "Paso 1 || Paso 2 || Paso 3"
-exercise_hints: "Pista 1 || Pista 2"
----
+exercise_title: "${title}"
+exercise_instructions: "${instr}"
+exercise_hints: "${hints}"
+${lockedLine}---
 
 # Node
 
@@ -410,9 +451,287 @@ exercise_hints: "Pista 1 || Pista 2"
 // TODO: completa el ejercicio
 console.log('Implementa el ejercicio');
 \`\`\`
-`,
+`;
+    },
+  },
+
+  'exercise-ts': {
+    label: 'Ejercicio TypeScript',
+    language: 'typescript',
+    mode: 'single',
+    isExercise: true,
+    generate: (name, opts = {}) => {
+      const desc = fmYamlText(opts.exerciseDescription ?? name, name);
+      const title = fmYamlText(opts.exerciseTitle ?? name, name);
+      const instr = fmYamlText(opts.instructions, 'Paso 1 || Paso 2 || Paso 3');
+      const hints = fmYamlText(opts.hints, 'Pista 1 || Pista 2');
+      const locked = (opts.lockedFiles || '').trim();
+      const lockedLine = locked ? `exercise_locked_files: ${locked}\n` : '';
+      return `---
+language: typescript
+example_description: "${desc}"
+example_stage: exercise
+exercise: true
+exercise_title: "${title}"
+exercise_instructions: "${instr}"
+exercise_hints: "${hints}"
+${lockedLine}---
+
+# TypeScript
+
+\`\`\`typescript
+// TODO: completa el ejercicio
+const msg: string = 'Implementa el ejercicio';
+console.log(msg);
+\`\`\`
+`;
+    },
+  },
+
+  'make-hello': {
+    label: 'Make — proyecto minimo (gcc)',
+    language: 'make',
+    mode: 'multi-file',
+    generate: (name) => {
+      const mf = [
+        'CC = gcc',
+        'CFLAGS += -Wall -O2',
+        '',
+        '.PHONY: all',
+        'all: hello',
+        '',
+        'hello: hello.c',
+        '\t$(CC) $(CFLAGS) -o hello hello.c',
+      ].join('\n');
+      const desc = fmYamlText(name, 'Make minimo');
+      return `---
+language: make
+mode: multi-file
+entry: hello
+make_flags: "-j4"
+example_description: "${desc}"
+example_stage: minimal
+---
+
+## @file Makefile
+## @lang makefile
+## @role manifest
+
+\`\`\`makefile
+${mf}
+\`\`\`
+
+## @file hello.c
+## @lang c
+## @role entry
+
+\`\`\`c
+#include <stdio.h>
+
+int main(void) {
+    printf("Hello from Make: ${name.replace(/"/g, "'")}\\n");
+    return 0;
+}
+\`\`\`
+`;
+    },
+  },
+
+  'cmake-hello': {
+    label: 'CMake — ejecutable C minimo',
+    language: 'cmake',
+    mode: 'multi-file',
+    generate: (name) => {
+      const desc = fmYamlText(name, 'CMake minimo');
+      const cmake = [
+        'cmake_minimum_required(VERSION 3.16)',
+        'project(hello_c LANGUAGES C)',
+        'add_executable(hello hello.c)',
+      ].join('\n');
+      return `---
+language: cmake
+mode: multi-file
+entry: build/hello
+cmake_build_dir: build
+example_description: "${desc}"
+example_stage: minimal
+---
+
+## @file CMakeLists.txt
+## @lang cmake
+## @role manifest
+
+\`\`\`cmake
+${cmake}
+\`\`\`
+
+## @file hello.c
+## @lang c
+## @role entry
+
+\`\`\`c
+#include <stdio.h>
+
+int main(void) {
+    printf("Hello from CMake: ${name.replace(/"/g, "'")}\\n");
+    return 0;
+}
+\`\`\`
+`;
+    },
   },
 };
+
+export function getExerciseTemplatesList() {
+  return Object.entries(TEMPLATES)
+    .filter(([, t]) => t.isExercise)
+    .map(([id, t]) => ({ id, label: t.label, language: t.language, mode: t.mode }));
+}
+
+export function buildExerciseMarkdown(templateId, fields) {
+  const tpl = TEMPLATES[templateId];
+  if (!tpl?.isExercise) throw new Error('Plantilla de ejercicio no valida');
+  const name = fields?.name?.trim() || 'ejercicio';
+  return tpl.generate(name, {
+    exerciseTitle: fields.exerciseTitle,
+    exerciseDescription: fields.exerciseDescription,
+    instructions: fields.instructions,
+    hints: fields.hints,
+    lockedFiles: fields.lockedFiles,
+  });
+}
+
+/** Consulta de ejemplo segun plantilla en db-templates/ (mismo SQL en pg y mysql salvo tipos). */
+function _sampleSqlForSchema(schema) {
+  switch (schema) {
+    case 'ecommerce':
+      return "SELECT name, email FROM customers LIMIT 5";
+    case 'blog':
+      return "SELECT title, published FROM posts LIMIT 5";
+    case 'employees':
+    default:
+      return "SELECT name, salary FROM employees ORDER BY salary DESC LIMIT 5";
+  }
+}
+
+/**
+ * Genera un ejemplo Node multi-file con frontmatter database: para Postgres o MySQL.
+ * Requiere `docker compose up -d` y plantillas en `db-templates/{postgres,mysql}/<dbSchema>/`.
+ */
+export function buildDatabaseExampleMarkdown(fields) {
+  const name = fields?.name?.trim() || 'consulta-db';
+  const database = fields?.database === 'mysql' ? 'mysql' : 'postgres';
+  const dbSchema = ['employees', 'ecommerce', 'blog'].includes(fields?.dbSchema)
+    ? fields.dbSchema
+    : 'employees';
+  const desc = fmYamlText(fields?.exampleDescription ?? name, name);
+  const sql = _sampleSqlForSchema(dbSchema);
+  const sqlJs = sql.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+
+  if (database === 'postgres') {
+    return `---
+language: node
+mode: multi-file
+entry: index.js
+database: postgres
+db_schema: ${dbSchema}
+db_seed: true
+example_description: "${desc}"
+example_stage: minimal
+---
+
+## @file package.json
+## @lang json
+## @role manifest
+
+\`\`\`json
+{
+  "name": "pg-${name.replace(/[^a-z0-9-]/gi, '-').slice(0, 40) || 'example'}",
+  "type": "module",
+  "dependencies": {
+    "pg": "^8.11.0"
+  }
+}
+\`\`\`
+
+## @file index.js
+## @lang javascript
+## @role entry
+
+\`\`\`javascript
+import pg from 'pg';
+
+const client = new pg.Client({
+  host: process.env.DB_HOST,
+  port: Number(process.env.DB_PORT),
+  user: process.env.DB_USER,
+  password: process.env.DB_PASS,
+  database: process.env.DB_NAME,
+});
+
+await client.connect();
+
+const { rows } = await client.query(
+  "${sqlJs}"
+);
+
+console.log(JSON.stringify(rows, null, 2));
+
+await client.end();
+\`\`\`
+`;
+  }
+
+  return `---
+language: node
+mode: multi-file
+entry: index.js
+database: mysql
+db_schema: ${dbSchema}
+db_seed: true
+example_description: "${desc}"
+example_stage: minimal
+---
+
+## @file package.json
+## @lang json
+## @role manifest
+
+\`\`\`json
+{
+  "name": "mysql-${name.replace(/[^a-z0-9-]/gi, '-').slice(0, 40) || 'example'}",
+  "type": "module",
+  "dependencies": {
+    "mysql2": "^3.11.0"
+  }
+}
+\`\`\`
+
+## @file index.js
+## @lang javascript
+## @role entry
+
+\`\`\`javascript
+import mysql from 'mysql2/promise';
+
+const conn = await mysql.createConnection({
+  host: process.env.DB_HOST,
+  port: Number(process.env.DB_PORT),
+  user: process.env.DB_USER,
+  password: process.env.DB_PASS,
+  database: process.env.DB_NAME,
+});
+
+const [rows] = await conn.query(
+  "${sqlJs}"
+);
+
+console.log(JSON.stringify(rows, null, 2));
+
+await conn.end();
+\`\`\`
+`;
+}
 
 export function getTemplatesByCategory() {
   const categories = {
@@ -420,6 +739,7 @@ export function getTemplatesByCategory() {
     'C': [],
     'Rust': [],
     'Node.js / TypeScript': [],
+    'Make / CMake': [],
     'Ejercicios': [],
   };
 
@@ -432,6 +752,8 @@ export function getTemplatesByCategory() {
       categories['C'].push({ id, ...tpl });
     } else if (tpl.language === 'rust') {
       categories['Rust'].push({ id, ...tpl });
+    } else if (tpl.language === 'make' || tpl.language === 'cmake') {
+      categories['Make / CMake'].push({ id, ...tpl });
     } else {
       categories['Node.js / TypeScript'].push({ id, ...tpl });
     }

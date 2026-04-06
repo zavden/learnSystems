@@ -101,14 +101,59 @@ Roadmap basado en `GUIA_LEARN_SYSTEMS.md` y `learnWeb/` como referencia.
 
 ---
 
-## Fase 11: Bases de datos
+## Fase 11: Bases de datos ✅
 
-- [ ] **11.1** `docker-compose.yml` con postgres + mysql (puertos 5433, 3307)
-- [ ] **11.2** `src/utils/runner/databaseManager.js`
-- [ ] **11.3** Frontmatter `database`, `db_schema`, `db_seed` integrado en runners
-- [ ] **11.4** Templates iniciales en `db-templates/`
-- [ ] **11.5** Endpoints `/api/db/*`
-- [ ] **11.6** `src/components/DatabaseInspector.js`
+- [x] **11.1** `docker-compose.yml` con postgres + mysql (puertos 5433, 3307)
+- [x] **11.2** `src/utils/runner/databaseManager.js`
+- [x] **11.3** Frontmatter `database`, `db_schema`, `db_seed` integrado en runners
+- [x] **11.4** Templates iniciales en `db-templates/`
+- [x] **11.5** Endpoints `/api/db/*`
+- [x] **11.6** `src/components/DatabaseInspector.js`
+
+---
+
+## Alineacion con `THEORY/BLOQUE_*.md` (temario personal)
+
+Los archivos `THEORY/B03_.../BLOQUE_03.md` … `B07_.../BLOQUE_07.md` describen el curso objetivo. La app **actual** cubre **bien** la parte «escribir codigo y ejecutarlo en Linux» para C, Rust, Go y Node (single/multi, `build:` en C, Cargo, etc.), mas DB y creacion de material.
+
+**Huecos importantes** para cubrir **todo** el temario tal cual:
+
+| Bloque | Temario (resumen) | Cobertura actual | Falta principal |
+|--------|-------------------|------------------|-----------------|
+| **B03** Fundamentos C | GCC, GDB, Valgrind, ASan, lenguaje C completo | Ejecucion con `gcc` + flags/`build:`/`libraries:`; diagnostics basicos | **GDB, Valgrind, strace, ASan** son herramientas de **terminal** (documentar en teoria; no hace falta integrarlas en la app). Bibliotecas **estaticas/dinamicas** (`ar`, `-shared`, `dlopen`) requieren flujos de **build** mas ricos o Make. |
+| **B04** Sistemas de compilacion | **Make**, **CMake**, **pkg-config** | `language: make` / `language: cmake`, `pkg_config` en env | Temario completo de Make/CMake sigue en teoria; mas plantillas y proyectos grandes segun necesidad. |
+| **B05** Fundamentos Rust | rustup, Cargo, toolchain, crates | Cargo multi-file, cache | **rustfmt/clippy/cargo-expand** en teoria o comandos externos; Tokio/async **si** el `Cargo.toml` del ejemplo declara deps (ya soportado). |
+| **B06** Sistemas en C | syscalls, fork, pthreads, sockets, IPC, epoll | `gcc` + `-lpthread` etc. via `build:`/`libraries:` | Proyectos **multi-fichero** OK; servidores largos / **timeouts** revisar; **strace** externo. |
+| **B07** Sistemas en Rust | threads, Tokio, FFI, unsafe | Cargo con deps | **bindgen/cbindgen** implican build extra; **Miri/TSan** externos. |
+
+**Conclusion**: Make y CMake estan soportados como runners (Fase 15). **pkg-config** inyecta `CFLAGS`/`LDFLAGS`/`LDLIBS` en el entorno del `make`/`cmake`. El resto del temario encaja con mejoras menores o con practicas fuera de la app (depuradores y analizadores).
+
+---
+
+## Fase 15: Make, CMake y pkg-config (curso THEORY B04) ✅
+
+Objetivo: que un ejemplo pueda consistir en un `Makefile` o un proyecto CMake y ejecutarse con `make` / `cmake --build` en un directorio temporal (como el resto de runners).
+
+- [x] **15.1** Convencion: `language: make` | `language: cmake` + `mode: multi-file` (ver `src/utils/runner/buildSystemRunner.js`)
+- [x] **15.2** Runner **Make**: `make` con `make_flags` (default `-j4`) y `make_target` opcional; `entry` = binario a ejecutar (default `hello`)
+- [x] **15.3** Runner **CMake**: `cmake -S . -B <dir>` + `cmake --build <dir> --parallel`; `cmake_build_dir` (default `build`), `cmake_generator`, `cmake_args`
+- [x] **15.4** **pkg-config**: frontmatter `pkg_config: zlib` (o varios separados por espacio/coma) → `CFLAGS`/`LDFLAGS`/`LDLIBS` en el entorno del `make`/`cmake`
+- [x] **15.5** Editor: `@lang makefile` / `make` y `@lang cmake` (resaltado en `languages.js`)
+- [x] **15.6** `exampleTemplates.js`: plantillas `make-hello`, `cmake-hello` (categoria **Make / CMake** en Nuevo ejemplo)
+- [x] **15.7** `CreateDialog`: categoria **Make / CMake** en el dialogo de plantillas (no flujo separado)
+- [x] **15.8** Skills + README: `skills/learnsystems-example-authoring/SKILL.md` (seccion Make/CMake) y parrafo en README (plantillas)
+- [x] **15.9** Material: `material/ch07-testing/sec01-make-cmake/top01-hello/` (topic **testing** + ejemplos `ex01-make-hello`, `ex02-cmake-hello`)
+
+---
+
+## Fase 16: Temario THEORY — herramientas externas y polish (opcional)
+
+No bloquean la app; sirven para **completar la experiencia de curso** sin meter GDB en el navegador.
+
+- [ ] **16.1** En teoria (`main.md`) o skills: tabla «herramienta → comando en terminal» para GDB, Valgrind, `gcc -fsanitize=address`, strace, cargo clippy/miri
+- [ ] **16.2** Ejemplos C con **bibliotecas estaticas/dinamicas** (`.a` / `.so`) una vez exista Fase 15 o `build:` multi-paso documentado
+- [ ] **16.3** Revisar **timeout** de `/api/run` para procesos que no terminan (servidores, forks) — documentar o subir `timeout_ms` por ejemplo
+- [ ] **16.4** Importar o enlazar arbol `THEORY/` con `material/` (script o convencion de nombres) si quieres navegacion unificada
 
 ---
 

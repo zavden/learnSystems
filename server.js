@@ -6,6 +6,11 @@ import { fileURLToPath } from 'node:url';
 import { spawn, exec } from 'node:child_process';
 import { promisify } from 'node:util';
 import crypto from 'node:crypto';
+import {
+  setupDatabase, teardownDatabase, cleanupOrphanDatabases,
+  checkDatabaseContainers, listTemplates, inspectDatabase, queryDatabase,
+} from './src/utils/runner/databaseManager.js';
+import { createBuildSystemRunners } from './src/utils/runner/buildSystemRunner.js';
 
 const execAsync = promisify(exec);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -40,6 +45,9 @@ async function checkToolchains() {
     { name: 'cargo', cmd: 'cargo --version' },
     { name: 'node', cmd: 'node --version' },
     { name: 'npm', cmd: 'npm --version' },
+    { name: 'make', cmd: 'make --version' },
+    { name: 'cmake', cmd: 'cmake --version' },
+    { name: 'pkg-config', cmd: 'pkg-config --version' },
   ];
   return Promise.all(tools.map(t => checkTool(t.name, t.cmd)));
 }
@@ -284,7 +292,7 @@ async function runGo(example, options) {
 
   const result = await spawnProcess('go', runArgs, {
     cwd: dir,
-    env,
+    env: { ...env, ...options.dbEnv },
     signal: options.signal,
     stdin: example.stdin,
     timeout: example.timeout_ms || DEFAULT_TIMEOUT,
@@ -332,6 +340,7 @@ async function runC(example, options) {
   const runArgs = example.args ? example.args.split(' ') : [];
   const result = await spawnProcess(programPath, runArgs, {
     cwd: dir, signal: options.signal,
+    env: { ...options.dbEnv },
     stdin: example.stdin,
     timeout: example.timeout_ms || DEFAULT_TIMEOUT,
     onStdout: options.onStdout,
@@ -379,6 +388,7 @@ async function runRust(example, options) {
 
     const result = await spawnProcess(binary, example.args ? example.args.split(' ') : [], {
       cwd: dir, signal: options.signal,
+      env: { ...options.dbEnv },
       stdin: example.stdin,
       timeout: example.timeout_ms || DEFAULT_TIMEOUT,
       onStdout: options.onStdout,
@@ -401,6 +411,7 @@ async function runRust(example, options) {
     options.onPhase?.('run');
     const result = await spawnProcess(out, example.args ? example.args.split(' ') : [], {
       cwd: dir, signal: options.signal,
+      env: { ...options.dbEnv },
       stdin: example.stdin,
       timeout: example.timeout_ms || DEFAULT_TIMEOUT,
       onStdout: options.onStdout,
@@ -474,7 +485,7 @@ async function runNode(example, options) {
     ? ['npx', ['--yes', 'tsx', entry]]
     : ['node', [entry]];
 
-  const envVars = {};
+  const envVars = { ...options.dbEnv };
   if (example.env) {
     for (const pair of example.env.split('|')) {
       const [k, v] = pair.split('=');
@@ -495,11 +506,21 @@ async function runNode(example, options) {
   return { phase: 'run', code: result.code };
 }
 
+const { runMake, runCmake } = createBuildSystemRunners({
+  hashFiles,
+  ensureTmpDir,
+  writeVirtualFiles,
+  spawnProcess,
+  DEFAULT_TIMEOUT,
+});
+
 function pickRunner(language) {
   switch (language) {
     case 'go': return runGo;
     case 'c': return runC;
     case 'rust': return runRust;
+    case 'make': return runMake;
+    case 'cmake': return runCmake;
     case 'node':
     case 'javascript':
     case 'typescript':
@@ -538,21 +559,40 @@ app.post('/api/run', async (req, res) => {
 
   send('start', { runId });
 
+  const hash = hashFiles(req.body);
+  let dbEnv = null;
+
   try {
+    if (req.body.database) {
+      send('phase', { phase: 'database' });
+      // Quitar DBs learn_* anteriores para no acumular; la nueva se crea en setupDatabase.
+      await cleanupOrphanDatabases();
+      dbEnv = await setupDatabase(req.body, hash);
+    }
+
     const runner = pickRunner(req.body.language);
     const result = await runner(req.body, {
       signal: controller.signal,
+      dbEnv: dbEnv || {},
       onStdout: (text) => send('stdout', { text }),
       onStderr: (text) => send('stderr', { text }),
       onPhase: (phase) => send('phase', { phase }),
     });
-    send('done', { code: result.code ?? 0 });
+    send('done', {
+      code: result.code ?? 0,
+      dbInfo: dbEnv ? { engine: req.body.database, dbName: dbEnv.DB_NAME } : undefined,
+    });
   } catch (err) {
     if (err.name === 'AbortError') {
       send('done', { code: -1, message: 'Cancelled' });
     } else {
       console.error('[learn-systems] Run error:', err.message);
       send('error', { message: err.message });
+    }
+    // Si el run fallo despues de crear la DB, la eliminamos (no dejar huerfanos).
+    // Si el run tuvo exito, NO hacemos teardown: el DatabaseInspector necesita la DB viva.
+    if (dbEnv && !req.body.db_persistent) {
+      teardownDatabase(req.body, hash).catch(() => {});
     }
   } finally {
     activeRuns.delete(runId);
@@ -593,7 +633,7 @@ async function getNextPrefix(parentDir, prefix) {
 }
 
 app.post('/api/create', async (req, res) => {
-  const { type, parentPath, name, template } = req.body;
+  const { type, parentPath, name, template, appendTheoryEmbed } = req.body;
   if (!type || !name) return res.status(400).json({ error: 'Missing type or name' });
 
   try {
@@ -633,6 +673,21 @@ app.post('/api/create', async (req, res) => {
       const fileName = `ex${num}-${slug}.md`;
       const filePath = path.join(examplesDir, fileName);
       await fs.writeFile(filePath, template, 'utf8');
+
+      if (appendTheoryEmbed) {
+        const mainPath = path.join(MATERIAL_DIR, parentPath, 'main.md');
+        try {
+          let mainContent = await fs.readFile(mainPath, 'utf8');
+          const embed = `[[exercise:${fileName}]]`;
+          if (!mainContent.includes(embed)) {
+            mainContent = mainContent.replace(/\s*$/, '') + '\n\n' + embed + '\n';
+            await fs.writeFile(mainPath, mainContent, 'utf8');
+          }
+        } catch {
+          /* main.md ausente: no se inserta embed */
+        }
+      }
+
       return res.json({ ok: true, path: path.relative(MATERIAL_DIR, filePath) });
 
     } else {
@@ -705,6 +760,40 @@ dotfileEndpoints('favorites', '.favorites');
 dotfileEndpoints('pending', '.pending');
 dotfileEndpoints('hidden', '.hiddens');
 
+// --- Database endpoints ---
+
+app.get('/api/db/health', async (_req, res) => {
+  const status = await checkDatabaseContainers();
+  res.json(status);
+});
+
+app.get('/api/db/templates', async (_req, res) => {
+  const templates = await listTemplates();
+  res.json(templates);
+});
+
+app.post('/api/db/inspect', async (req, res) => {
+  const { engine, dbName } = req.body;
+  if (!engine || !dbName) return res.status(400).json({ error: 'Missing engine or dbName' });
+  try {
+    const tables = await inspectDatabase(engine, dbName);
+    res.json({ tables });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/db/query', async (req, res) => {
+  const { engine, dbName, sql } = req.body;
+  if (!engine || !dbName || !sql) return res.status(400).json({ error: 'Missing engine, dbName, or sql' });
+  try {
+    const result = await queryDatabase(engine, dbName, sql);
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 // --- Assets ---
 
 app.get('/api/assets/:topic(*)', async (req, res) => {
@@ -732,6 +821,20 @@ async function startup() {
     missing.forEach(t => console.warn(`  ✗ ${t.name}`));
     console.warn('Instala con: sudo dnf install gcc rust cargo golang  (Fedora)');
     console.warn('             sudo apt install build-essential rustc cargo golang-go  (Debian)');
+  }
+
+  const dbStatus = await checkDatabaseContainers();
+  if (dbStatus.engine) {
+    console.log(`[learn-systems] Container engine: ${dbStatus.engine}`);
+    console.log(`  ${dbStatus.postgres ? '✓' : '✗'} PostgreSQL (127.0.0.1:5433)`);
+    console.log(`  ${dbStatus.mysql ? '✓' : '✗'} MySQL (127.0.0.1:3307)`);
+    if (dbStatus.postgres || dbStatus.mysql) {
+      cleanupOrphanDatabases().then(() => {
+        console.log('[learn-systems] Limpieza de DBs huerfanas completada');
+      }).catch(() => {});
+    }
+  } else {
+    console.log('[learn-systems] Sin docker/podman — ejemplos con DB no funcionaran');
   }
 
   app.listen(PORT, '127.0.0.1', () => {

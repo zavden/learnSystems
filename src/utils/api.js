@@ -81,7 +81,7 @@ export function runExample(example, callbacks) {
           callbacks.onPhase?.(event.data.phase);
           break;
         case 'done':
-          callbacks.onDone?.(event.data.code);
+          callbacks.onDone?.(event.data.code, event.data.dbInfo);
           break;
         case 'error':
           callbacks.onError?.(event.data.message);

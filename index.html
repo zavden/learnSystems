@@ -76,13 +76,17 @@
         <!-- Console -->
         <div id="console-container">
           <div id="console-header">
-            <span id="console-title">Consola</span>
+            <div class="console-tabs">
+              <span id="console-tab-console" class="console-tab active">Consola</span>
+              <span id="console-tab-db" class="console-tab hidden">DB</span>
+            </div>
             <span id="console-status"></span>
             <button id="btn-console-position" title="Cambiar posicion de consola">&#8596;</button>
             <button id="btn-console-copy" title="Copiar al clipboard">Copiar</button>
             <button id="btn-console-clear" title="Limpiar">Limpiar</button>
           </div>
           <div id="console-output"></div>
+          <div id="db-inspector-panel" class="hidden"></div>
         </div>
       </div>
     </main>
@@ -131,6 +135,8 @@
           <option value="json">JSON</option>
           <option value="toml">TOML</option>
           <option value="mod">Go mod</option>
+          <option value="makefile">Makefile</option>
+          <option value="cmake">CMake</option>
           <option value="txt">Text</option>
         </select>
       </label>

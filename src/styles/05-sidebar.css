@@ -118,6 +118,17 @@
   color: var(--accent);
 }
 
+.tree-example.tree-example-active {
+  background: var(--bg-surface);
+  color: var(--accent);
+  border-right: 2px solid var(--accent);
+}
+
+.tree-example.tree-example-active .tree-example-icon {
+  color: var(--accent);
+  background: var(--bg-hover);
+}
+
 .tree-hidden {
   opacity: 0.5;
 }

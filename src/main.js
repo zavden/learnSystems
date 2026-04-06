@@ -7,6 +7,7 @@ import './styles/06-gallery.css';
 import './styles/07-theory.css';
 import './styles/08-exercise.css';
 import './styles/09-dialogs.css';
+import './styles/10-database.css';
 
 import { Editor } from './components/Editor.js';
 import { Console } from './components/Console.js';
@@ -17,6 +18,7 @@ import { ExercisePanel } from './components/ExercisePanel.js';
 import { FavoritesDialog } from './components/FavoritesDialog.js';
 import { PendingDialog } from './components/PendingDialog.js';
 import { CreateDialog } from './components/CreateDialog.js';
+import { DatabaseInspector } from './components/DatabaseInspector.js';
 import { parseExample, parseFrontmatter } from './utils/markdown.js';
 import { parseDiagnostics, mapToEditorFiles } from './editor/diagnostics.js';
 import { loadVimPreference, setVimEnabled, isVimEnabled, registerVimExCommands, loadShortcutConfig } from './editor/vimSupport.js';
@@ -25,6 +27,15 @@ import { highlightPreviewCode } from './utils/previewHighlight.js';
 import 'highlight.js/styles/github-dark.css';
 
 const STORAGE_KEY_PREFIX = 'learn-systems:';
+
+/** Firma estable del arbol virtual en disco (para invalidar localStorage si el .md cambia). */
+function hashExampleFilesSnapshot(files) {
+  if (!files?.length) return '';
+  const pairs = [...files]
+    .map((f) => [f.path, f.code])
+    .sort((a, b) => a[0].localeCompare(b[0]));
+  return JSON.stringify(pairs);
+}
 
 class App {
   constructor() {
@@ -56,6 +67,8 @@ class App {
       onCreateSection: (chPath) => this.createDialog.openSection(chPath),
       onCreateTopic: (secPath) => this.createDialog.openTopic(secPath),
       onCreateExample: (topPath) => this.createDialog.openExample(topPath),
+      onCreateExercise: (topPath) => this.createDialog.openExercise(topPath),
+      onCreateDatabaseExample: (topPath) => this.createDialog.openDatabaseExample(topPath),
     });
 
     this.gallery = new Gallery({
@@ -80,6 +93,8 @@ class App {
     this.pendingDialog = new PendingDialog({
       onExampleSelect: (path) => this._loadExample(path),
     });
+
+    this.dbInspector = new DatabaseInspector();
 
     this._initButtons();
     this._initPreviewDialog();
@@ -207,6 +222,7 @@ class App {
     try {
       const tree = await api.fetchTree();
       this.sidebar.render(tree);
+      this.sidebar.setActiveExample(this.currentExamplePath);
     } catch { /* material/ may not exist yet */ }
   }
 
@@ -459,6 +475,7 @@ class App {
 
   async _loadTopic(topicPath, topic) {
     this.currentTopicPath = topicPath;
+    this.sidebar.setActiveExample(null);
     this._saveSession();
 
     document.getElementById('current-topic-label').textContent =
@@ -506,6 +523,8 @@ class App {
         : null;
       if (topicFromExample) this.currentTopicPath = topicFromExample;
 
+      this.sidebar.setActiveExample(examplePath);
+
       this.currentParsed = parsed;
       this._originalParsed = parseExample(content);
 
@@ -515,10 +534,16 @@ class App {
         return;
       }
 
-      const savedState = this._loadExerciseState(examplePath);
+      const diskSnapshot = hashExampleFilesSnapshot(parsed.virtualFiles);
+      this._snapshotHashAtLoad = diskSnapshot;
+
       let filesToLoad = parsed.virtualFiles;
-      if (savedState) {
-        filesToLoad = savedState;
+      const savedState = this._loadExerciseState(examplePath);
+      if (savedState && !Array.isArray(savedState) && savedState.files && savedState.snapshotHash === diskSnapshot) {
+        filesToLoad = savedState.files;
+      } else if (savedState) {
+        // Formato antiguo (array) o copia basada en una version anterior del .md en disco.
+        this._clearExerciseState(examplePath);
       }
 
       const lockedFiles = parsed.frontmatter.exercise_locked_files || [];
@@ -605,7 +630,11 @@ class App {
     if (!this.currentExamplePath) return;
     const files = this.editor.getFiles();
     const key = STORAGE_KEY_PREFIX + 'exercise:' + this.currentExamplePath;
-    try { localStorage.setItem(key, JSON.stringify(files)); } catch { /* quota */ }
+    const payload = {
+      snapshotHash: this._snapshotHashAtLoad ?? '',
+      files,
+    };
+    try { localStorage.setItem(key, JSON.stringify(payload)); } catch { /* quota */ }
   }
 
   _loadExerciseState(examplePath) {
@@ -644,22 +673,38 @@ class App {
 
     const currentFiles = this.editor.getFiles();
     const language = this.currentParsed.frontmatter.language;
+    const fm = this.currentParsed.frontmatter;
     const payload = {
       language,
       virtualFiles: currentFiles,
       code: currentFiles.length === 1 ? currentFiles[0].code : undefined,
-      entry: this.currentParsed.frontmatter.entry,
-      args: this.currentParsed.frontmatter.args,
-      stdin: this.currentParsed.frontmatter.stdin,
-      timeout_ms: this.currentParsed.frontmatter.timeout_ms,
-      build: this.currentParsed.frontmatter.build,
-      cflags: this.currentParsed.frontmatter.cflags,
-      libraries: this.currentParsed.frontmatter.libraries,
-      release: this.currentParsed.frontmatter.release,
-      typescript: this.currentParsed.frontmatter.typescript,
-      package_manager: this.currentParsed.frontmatter.package_manager,
-      env: this.currentParsed.frontmatter.env,
+      entry: fm.entry,
+      args: fm.args,
+      stdin: fm.stdin,
+      timeout_ms: fm.timeout_ms,
+      build: fm.build,
+      cflags: fm.cflags,
+      libraries: fm.libraries,
+      release: fm.release,
+      typescript: fm.typescript,
+      package_manager: fm.package_manager,
+      env: fm.env,
+      database: fm.database,
+      db_schema: fm.db_schema,
+      db_seed: fm.db_seed,
+      db_persistent: fm.db_persistent,
+      db_init_sql: fm.db_init_sql,
+      make_target: fm.make_target,
+      make_flags: fm.make_flags,
+      cmake_build_dir: fm.cmake_build_dir,
+      cmake_generator: fm.cmake_generator,
+      cmake_args: fm.cmake_args,
+      pkg_config: fm.pkg_config,
     };
+
+    const hasDb = !!fm.database;
+    this.console.showDbTab(hasDb);
+    if (!hasDb) this.dbInspector.clear();
 
     let stderrBuffer = '';
 
@@ -672,7 +717,7 @@ class App {
           this.console.appendStderr(text);
         },
         onPhase: (phase) => this.console.setPhase(phase),
-        onDone: (code) => {
+        onDone: (code, dbInfo) => {
           this.console.appendSystem(`Proceso terminado con codigo ${code}`);
           this.console.setRunning(false);
           btnRun.disabled = false;
@@ -684,6 +729,10 @@ class App {
             if (mapped.length > 0) {
               this.console.appendSystem(`${mapped.length} error(es) detectado(s) en el codigo`);
             }
+          }
+
+          if (dbInfo) {
+            this.dbInspector.setDatabase(dbInfo.engine, dbInfo.dbName);
           }
         },
         onError: (msg) => {

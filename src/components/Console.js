@@ -10,13 +10,16 @@ export class Console {
     this.clearBtn = document.getElementById('btn-console-clear');
     this.copyBtn = document.getElementById('btn-console-copy');
     this.positionBtn = document.getElementById('btn-console-position');
+    this.dbPanel = document.getElementById('db-inspector-panel');
     this._autoScroll = true;
     this._maximized = false;
     this._savedSize = null;
     this._dragging = false;
+    this._activeTab = 'console';
 
     this._position = this._loadPosition();
     this._applyPosition();
+    this._initTabs();
 
     this.clearBtn.addEventListener('click', () => this.clear());
     this.copyBtn.addEventListener('click', () => this.copyToClipboard());
@@ -28,6 +31,36 @@ export class Console {
 
     this._initResize();
   }
+
+  _initTabs() {
+    const tabConsole = document.getElementById('console-tab-console');
+    const tabDb = document.getElementById('console-tab-db');
+    if (!tabConsole || !tabDb) return;
+
+    tabConsole.addEventListener('click', () => this.setActiveTab('console'));
+    tabDb.addEventListener('click', () => this.setActiveTab('db'));
+  }
+
+  setActiveTab(tab) {
+    this._activeTab = tab;
+    const tabConsole = document.getElementById('console-tab-console');
+    const tabDb = document.getElementById('console-tab-db');
+    if (!tabConsole || !tabDb) return;
+
+    tabConsole.classList.toggle('active', tab === 'console');
+    tabDb.classList.toggle('active', tab === 'db');
+
+    this.outputEl.classList.toggle('hidden', tab !== 'console');
+    if (this.dbPanel) this.dbPanel.classList.toggle('hidden', tab !== 'db');
+  }
+
+  showDbTab(visible) {
+    const tabDb = document.getElementById('console-tab-db');
+    if (tabDb) tabDb.classList.toggle('hidden', !visible);
+    if (!visible && this._activeTab === 'db') this.setActiveTab('console');
+  }
+
+  get activeTab() { return this._activeTab; }
 
   _loadPosition() {
     try { return localStorage.getItem(POSITION_KEY) || 'right'; } catch { return 'right'; }
@@ -150,6 +183,7 @@ export class Console {
     const labels = {
       compile: 'Compilando...',
       dependencies: 'Instalando dependencias...',
+      database: 'Preparando base de datos...',
       run: 'Ejecutando...',
       build: 'Construyendo imagen...',
     };

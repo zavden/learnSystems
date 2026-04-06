@@ -237,12 +237,18 @@ dialog h2 {
 }
 
 /* Create dialog */
+#create-dialog-body {
+  max-height: min(70vh, 580px);
+  overflow-y: auto;
+  padding-right: 6px;
+}
+
 .create-field {
   display: block;
   margin-bottom: 12px;
 }
 
-.create-field span {
+.create-field > span:first-of-type {
   display: block;
   font-size: 12px;
   font-weight: 600;
@@ -250,6 +256,17 @@ dialog h2 {
   margin-bottom: 4px;
   text-transform: uppercase;
   letter-spacing: 0.3px;
+}
+
+.create-field .create-field-hint {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+  line-height: 1.35;
 }
 
 .create-field input[type="text"] {
@@ -263,10 +280,56 @@ dialog h2 {
   font-size: 13px;
 }
 
+.create-field textarea {
+  width: 100%;
+  min-height: 72px;
+  padding: 8px 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.45;
+  resize: vertical;
+  box-sizing: border-box;
+}
+
 .create-field input[type="text"]:focus,
-.create-field select:focus {
+.create-field select:focus,
+.create-field textarea:focus {
   outline: none;
   border-color: var(--accent);
+}
+
+.create-field-checkbox {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.create-field-checkbox input[type="checkbox"] {
+  margin-top: 3px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+
+.create-field-checkbox span {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-transform: none;
+  letter-spacing: normal;
+  line-height: 1.4;
+}
+
+.create-field-checkbox code {
+  font-size: 11px;
+  background: var(--bg-surface);
+  padding: 1px 4px;
+  border-radius: 3px;
 }
 
 .create-field select {

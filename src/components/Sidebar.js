@@ -1,7 +1,17 @@
 import * as api from '../utils/api.js';
 
 export class Sidebar {
-  constructor({ onTopicSelect, onExampleSelect, onPreviewExample, onCreateChapter, onCreateSection, onCreateTopic, onCreateExample }) {
+  constructor({
+    onTopicSelect,
+    onExampleSelect,
+    onPreviewExample,
+    onCreateChapter,
+    onCreateSection,
+    onCreateTopic,
+    onCreateExample,
+    onCreateExercise,
+    onCreateDatabaseExample,
+  }) {
     this.treeEl = document.getElementById('nav-tree');
     this.onTopicSelect = onTopicSelect;
     this.onExampleSelect = onExampleSelect;
@@ -10,7 +20,11 @@ export class Sidebar {
     this.onCreateSection = onCreateSection;
     this.onCreateTopic = onCreateTopic;
     this.onCreateExample = onCreateExample;
+    this.onCreateExercise = onCreateExercise;
+    this.onCreateDatabaseExample = onCreateDatabaseExample;
     this.activePath = null;
+    /** Ruta del ejemplo abierto en el editor (`topic/.../examples/nombre.md`), o null. */
+    this._activeExamplePath = null;
     this._tree = [];
     this._hiddenChapters = new Set();
     this._showHidden = false;
@@ -43,6 +57,28 @@ export class Sidebar {
     this._tree = tree;
     this._renderTree();
     this._restoreExpandedState();
+  }
+
+  /** Marca qué fila de ejemplo corresponde al editor (y quita el resaltado de topic solo-teoría). */
+  setActiveExample(examplePath) {
+    this._activeExamplePath = examplePath || null;
+    this._applyActiveExampleHighlight();
+  }
+
+  _applyActiveExampleHighlight() {
+    this.treeEl.querySelectorAll('.tree-example-active').forEach((el) => {
+      el.classList.remove('tree-example-active');
+    });
+    if (this._activeExamplePath) {
+      this.treeEl.querySelectorAll('.tree-example').forEach((el) => {
+        if (el.dataset.examplePath === this._activeExamplePath) {
+          el.classList.add('tree-example-active');
+        }
+      });
+      this.treeEl.querySelectorAll('.tree-topic.active').forEach((t) => {
+        t.classList.remove('active');
+      });
+    }
   }
 
   _saveExpandedState() {
@@ -226,6 +262,11 @@ export class Sidebar {
         exEl.appendChild(name);
 
         const exPath = `${topic.path}/examples/${ex.name}`;
+        exEl.dataset.examplePath = exPath;
+        if (this._activeExamplePath === exPath) {
+          exEl.classList.add('tree-example-active');
+        }
+
         exEl.addEventListener('click', (e) => {
           e.stopPropagation();
           this.onExampleSelect?.(exPath);
@@ -279,6 +320,8 @@ export class Sidebar {
       e.preventDefault();
       this._showContextMenu(e, [
         { label: 'Nuevo ejemplo', action: () => this.onCreateExample?.(topic.path) },
+        { label: 'Nuevo ejercicio', action: () => this.onCreateExercise?.(topic.path) },
+        { label: 'Nuevo ejemplo (base de datos)', action: () => this.onCreateDatabaseExample?.(topic.path) },
       ]);
     });
 
@@ -335,6 +378,7 @@ export class Sidebar {
       go: 'Go', c: 'C', rust: 'Rs',
       node: 'JS', javascript: 'JS', typescript: 'TS',
       docker: 'Dk', sql: 'DB',
+      make: 'Mk', cmake: 'CM',
     };
     return icons[lang] || '\u25CB';
   }

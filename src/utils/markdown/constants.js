@@ -12,6 +12,9 @@ export const KNOWN_METADATA_KEYS = new Set([
   'exercise_hints', 'exercise_locked_files',
   'exercise_solution_example', 'exercise_compare_pairs',
   'exercise_reference_files', 'exercise_solution_files',
+  'make_target', 'make_flags',
+  'cmake_build_dir', 'cmake_generator', 'cmake_args',
+  'pkg_config',
 ]);
 
 export const LANGUAGE_BLOCK_HEADERS = {
