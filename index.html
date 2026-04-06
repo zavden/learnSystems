@@ -15,11 +15,13 @@
     <aside id="sidebar">
       <div id="sidebar-header">
         <h1 id="logo">LearnSystems</h1>
+        <button id="btn-create" title="Crear capitulo/seccion/topic">+</button>
       </div>
       <div id="nav-tree"></div>
       <div id="sidebar-actions">
         <button id="btn-favorites" title="Favoritos">&#9733;</button>
         <button id="btn-pending" title="Pendientes">&#9203;</button>
+        <button id="btn-toggle-all" title="Expandir/Colapsar todo">&#9776;</button>
       </div>
     </aside>
 
@@ -52,7 +54,10 @@
         <div id="workspace">
           <!-- Editor column -->
           <div id="editor-column">
-            <div id="editor-tabs"></div>
+            <div id="editor-tabs-bar">
+              <div id="editor-tabs"></div>
+              <button id="btn-add-file" class="tab-add-btn" title="Nuevo archivo">+</button>
+            </div>
             <div id="editor-panels"></div>
             <div id="vim-mode-indicator" class="hidden"></div>
           </div>
@@ -94,6 +99,55 @@
     <h2>Pendientes</h2>
     <div id="pending-list"></div>
     <button class="dialog-close">Cerrar</button>
+  </dialog>
+
+  <dialog id="preview-dialog" class="preview-dialog" aria-labelledby="preview-dialog-title">
+    <div class="preview-dialog-inner">
+      <div class="preview-header">
+        <h2 id="preview-dialog-title">Preview</h2>
+        <button type="button" class="dialog-close preview-dialog-close" id="preview-dialog-close" aria-label="Cerrar preview">&times;</button>
+      </div>
+      <div id="preview-dialog-tabs"></div>
+      <pre id="preview-dialog-content"></pre>
+    </div>
+  </dialog>
+
+  <dialog id="file-dialog">
+    <h2 id="file-dialog-title">Nuevo archivo</h2>
+    <div id="file-dialog-body">
+      <label class="create-field">
+        <span>Ruta del archivo</span>
+        <input type="text" id="file-dialog-path" placeholder="ej: include/utils.h" />
+      </label>
+      <label class="create-field">
+        <span>Lenguaje</span>
+        <select id="file-dialog-lang">
+          <option value="c">C</option>
+          <option value="h">C Header</option>
+          <option value="rust">Rust</option>
+          <option value="go">Go</option>
+          <option value="javascript">JavaScript</option>
+          <option value="typescript">TypeScript</option>
+          <option value="json">JSON</option>
+          <option value="toml">TOML</option>
+          <option value="mod">Go mod</option>
+          <option value="txt">Text</option>
+        </select>
+      </label>
+    </div>
+    <div id="file-dialog-actions">
+      <button class="dialog-close" id="file-dialog-cancel">Cancelar</button>
+      <button class="btn-create-confirm" id="file-dialog-confirm">Crear</button>
+    </div>
+  </dialog>
+
+  <dialog id="create-dialog">
+    <h2 id="create-dialog-title">Crear</h2>
+    <div id="create-dialog-body"></div>
+    <div id="create-dialog-actions">
+      <button class="dialog-close" id="create-dialog-cancel">Cancelar</button>
+      <button class="btn-create-confirm" id="create-dialog-confirm">Crear</button>
+    </div>
   </dialog>
 
   <!-- Health banner -->

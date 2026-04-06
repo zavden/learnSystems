@@ -50,14 +50,21 @@ dialog {
   background: var(--bg-secondary);
   color: var(--text-primary);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 10px;
   padding: 24px;
   max-width: 600px;
   width: 90%;
+  margin: 0;
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
 }
 
 dialog::backdrop {
   background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(2px);
 }
 
 .hidden {

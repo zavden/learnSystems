@@ -1,6 +1,6 @@
 {
   "name": "learn-systems",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "type": "module",
   "description": "App local para aprender C, Rust, Go, Node.js, bases de datos y Docker",
   "scripts": {

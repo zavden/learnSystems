@@ -16,10 +16,13 @@ import { TheoryViewer } from './components/TheoryViewer.js';
 import { ExercisePanel } from './components/ExercisePanel.js';
 import { FavoritesDialog } from './components/FavoritesDialog.js';
 import { PendingDialog } from './components/PendingDialog.js';
+import { CreateDialog } from './components/CreateDialog.js';
 import { parseExample, parseFrontmatter } from './utils/markdown.js';
 import { parseDiagnostics, mapToEditorFiles } from './editor/diagnostics.js';
 import { loadVimPreference, setVimEnabled, isVimEnabled, registerVimExCommands, loadShortcutConfig } from './editor/vimSupport.js';
 import * as api from './utils/api.js';
+import { highlightPreviewCode } from './utils/previewHighlight.js';
+import 'highlight.js/styles/github-dark.css';
 
 const STORAGE_KEY_PREFIX = 'learn-systems:';
 
@@ -41,8 +44,18 @@ class App {
     });
     this.editor.onHiddenTabsChange = () => this._updateHiddenTabsButton();
 
+    this.createDialog = new CreateDialog({
+      onCreated: () => this._loadTree(),
+    });
+
     this.sidebar = new Sidebar({
       onTopicSelect: (path, topic) => this._loadTopic(path, topic),
+      onExampleSelect: (path) => this._loadExample(path),
+      onPreviewExample: (path) => this._previewExample(path),
+      onCreateChapter: () => this.createDialog.openChapter(),
+      onCreateSection: (chPath) => this.createDialog.openSection(chPath),
+      onCreateTopic: (secPath) => this.createDialog.openTopic(secPath),
+      onCreateExample: (topPath) => this.createDialog.openExample(topPath),
     });
 
     this.gallery = new Gallery({
@@ -69,7 +82,30 @@ class App {
     });
 
     this._initButtons();
+    this._initPreviewDialog();
     this._bootstrap();
+  }
+
+  _initPreviewDialog() {
+    const dialog = document.getElementById('preview-dialog');
+    const closeBtn = document.getElementById('preview-dialog-close');
+    closeBtn.addEventListener('click', () => dialog.close());
+
+    document.addEventListener('pointerdown', (e) => {
+      if (!dialog.open) return;
+      if (dialog.contains(e.target)) return;
+      dialog.close();
+    });
+
+    document.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key !== 'Escape' || !dialog.open) return;
+        e.preventDefault();
+        dialog.close();
+      },
+      true
+    );
   }
 
   _initButtons() {
@@ -82,7 +118,15 @@ class App {
       }
     });
 
-    document.getElementById('btn-gallery').addEventListener('click', () => {
+    document.getElementById('btn-gallery').addEventListener('click', async () => {
+      if (!this.gallery.isVisible && this.currentTopicPath) {
+        const tree = await api.fetchTree();
+        const topic = this._findTopicInTree(tree, this.currentTopicPath);
+        if (topic) {
+          await this._loadTopic(this.currentTopicPath, topic);
+          return;
+        }
+      }
       this.gallery.toggle();
       if (this.gallery.isVisible) this.theory.hide();
     });
@@ -97,7 +141,9 @@ class App {
 
     document.getElementById('btn-toggle-fav').addEventListener('click', () => this._toggleFavorite());
     document.getElementById('btn-toggle-pend').addEventListener('click', () => this._togglePending());
+    this._initFileDialog();
     document.getElementById('btn-hidden-tabs').addEventListener('click', (e) => this._showHiddenTabsMenu(e));
+    document.getElementById('btn-create').addEventListener('click', () => this.createDialog.openChapter());
 
     const vimBtn = document.getElementById('btn-vim-toggle');
     vimBtn.addEventListener('click', () => {
@@ -222,6 +268,117 @@ class App {
     this._updateFavPendButtons();
   }
 
+  _initFileDialog() {
+    const dialog = document.getElementById('file-dialog');
+    const pathInput = document.getElementById('file-dialog-path');
+    const langSelect = document.getElementById('file-dialog-lang');
+    const confirmBtn = document.getElementById('file-dialog-confirm');
+    const cancelBtn = document.getElementById('file-dialog-cancel');
+
+    const langMap = {
+      '.c': 'c', '.h': 'h', '.rs': 'rust', '.go': 'go',
+      '.js': 'javascript', '.mjs': 'javascript', '.ts': 'typescript',
+      '.json': 'json', '.toml': 'toml', '.mod': 'mod', '.txt': 'txt',
+    };
+
+    pathInput.addEventListener('input', () => {
+      const ext = pathInput.value.match(/\.\w+$/)?.[0] || '';
+      const detected = langMap[ext];
+      if (detected) langSelect.value = detected;
+    });
+
+    const open = () => {
+      if (!this.currentParsed) return;
+      pathInput.value = '';
+      const lang = this.currentParsed.frontmatter?.language;
+      if (lang === 'c') langSelect.value = 'c';
+      else if (lang === 'rust') langSelect.value = 'rust';
+      else if (lang === 'go') langSelect.value = 'go';
+      else if (lang === 'node' || lang === 'javascript') langSelect.value = 'javascript';
+      else if (lang === 'typescript') langSelect.value = 'typescript';
+      dialog.showModal();
+      pathInput.focus();
+    };
+
+    const create = () => {
+      const filePath = pathInput.value.trim();
+      if (!filePath) { pathInput.focus(); return; }
+      const lang = langSelect.value;
+      const ok = this.editor.addFile(filePath, lang);
+      if (!ok) {
+        this._showToast(`El archivo ${filePath} ya existe`, 'warn');
+        return;
+      }
+      dialog.close();
+      this._showToast(`Archivo ${filePath} creado`, 'ok');
+    };
+
+    document.getElementById('btn-add-file').addEventListener('click', open);
+    confirmBtn.addEventListener('click', create);
+    cancelBtn.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+    dialog.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); create(); }
+    });
+  }
+
+  async _previewExample(examplePath) {
+    try {
+      const { content } = await api.fetchExample(examplePath);
+      const parsed = parseExample(content);
+
+      const dialog = document.getElementById('preview-dialog');
+      const titleEl = document.getElementById('preview-dialog-title');
+      const tabsEl = document.getElementById('preview-dialog-tabs');
+      const contentEl = document.getElementById('preview-dialog-content');
+
+      const fileName = examplePath.split('/').pop();
+      titleEl.textContent = fileName;
+      tabsEl.innerHTML = '';
+      contentEl.textContent = '';
+
+      const files = parsed.virtualFiles || [];
+      const renderPreviewBody = (code, meta) => {
+        const inner = highlightPreviewCode(code, meta);
+        contentEl.innerHTML = `<code class="hljs">${inner}</code>`;
+      };
+
+      if (files.length === 0) {
+        renderPreviewBody(content, { path: fileName });
+      } else {
+        const showFile = (idx) => {
+          tabsEl.querySelectorAll('.preview-tab').forEach((t, i) => t.classList.toggle('active', i === idx));
+          const f = files[idx];
+          renderPreviewBody(f.code, { path: f.path, lang: f.lang });
+        };
+
+        files.forEach((f, i) => {
+          const tab = document.createElement('div');
+          tab.className = 'preview-tab' + (i === 0 ? ' active' : '');
+          tab.textContent = f.path;
+          tab.addEventListener('click', () => showFile(i));
+          tabsEl.appendChild(tab);
+        });
+
+        showFile(0);
+      }
+
+      if (dialog.open) dialog.close();
+      dialog.showModal();
+    } catch (err) {
+      this._showToast('Error al cargar preview: ' + err.message, 'error');
+    }
+  }
+
+  _updateBreadcrumb(examplePath) {
+    const parts = examplePath.split('/');
+    const display = parts
+      .map(s => s.replace(/^(ch|sec|top)\d+-/, '').replace(/-/g, ' '))
+      .filter(s => s !== 'examples')
+      .join(' > ');
+    document.getElementById('current-topic-label').textContent = display;
+  }
+
   _updateHiddenTabsButton() {
     const btn = document.getElementById('btn-hidden-tabs');
     const hidden = this.editor.getHiddenTabs();
@@ -289,6 +446,17 @@ class App {
     setTimeout(() => document.addEventListener('mousedown', dismiss), 0);
   }
 
+  _findTopicInTree(tree, topicPath) {
+    for (const ch of tree || []) {
+      for (const sec of ch.children || []) {
+        for (const top of sec.children || []) {
+          if (top.path === topicPath) return top;
+        }
+      }
+    }
+    return null;
+  }
+
   async _loadTopic(topicPath, topic) {
     this.currentTopicPath = topicPath;
     this._saveSession();
@@ -305,7 +473,8 @@ class App {
 
     if (topic?.examples?.length > 0) {
       const exampleList = [];
-      for (const name of topic.examples) {
+      for (const ex of topic.examples) {
+        const name = typeof ex === 'string' ? ex : ex.name;
         try {
           const { content } = await api.fetchExample(`${topicPath}/examples/${name}`);
           const { frontmatter } = parseFrontmatter(content);
@@ -325,10 +494,18 @@ class App {
   }
 
   async _loadExample(examplePath) {
+    const previewDialog = document.getElementById('preview-dialog');
+    if (previewDialog?.open) previewDialog.close();
+
     try {
       const { content } = await api.fetchExample(examplePath);
       const parsed = parseExample(content);
       this.currentExamplePath = examplePath;
+      const topicFromExample = examplePath.includes('/examples/')
+        ? examplePath.split('/examples/')[0]
+        : null;
+      if (topicFromExample) this.currentTopicPath = topicFromExample;
+
       this.currentParsed = parsed;
       this._originalParsed = parseExample(content);
 
@@ -356,6 +533,7 @@ class App {
       this.gallery.hide();
       this.theory.hide();
       this._updateFavPendButtons();
+      this._updateBreadcrumb(examplePath);
       this._saveSession();
     } catch (err) {
       this.console.clear();

@@ -19,6 +19,27 @@
 #sidebar-header {
   padding: 12px 16px;
   border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#btn-create {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius);
+  background: var(--bg-surface);
+  color: var(--accent);
+  font-size: 16px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s;
+}
+
+#btn-create:hover {
+  background: var(--bg-hover);
 }
 
 #logo {

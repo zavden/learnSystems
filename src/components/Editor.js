@@ -251,6 +251,37 @@ export class Editor {
     return this.files.map(f => ({ ...f }));
   }
 
+  addFile(filePath, lang, code = '') {
+    const exists = this.files.some(f => f.path === filePath);
+    if (exists) return false;
+
+    this.files.push({ path: filePath, lang, role: '', code });
+    this._originalFiles.push({ path: filePath, lang, role: '', code });
+    this.activeIndex = this.files.length - 1;
+    this._renderTabs(this._lockedSet);
+    return true;
+  }
+
+  removeFile(filePath) {
+    const idx = this.files.findIndex(f => f.path === filePath);
+    if (idx === -1) return false;
+    this.files.splice(idx, 1);
+    this._originalFiles.splice(idx, 1);
+    if (this.activeIndex >= this.files.length) this.activeIndex = Math.max(0, this.files.length - 1);
+    this._renderTabs(this._lockedSet);
+    return true;
+  }
+
+  renameFile(oldPath, newPath) {
+    const file = this.files.find(f => f.path === oldPath);
+    const orig = this._originalFiles.find(f => f.path === oldPath);
+    if (!file) return false;
+    file.path = newPath;
+    if (orig) orig.path = newPath;
+    this._renderTabs(this._lockedSet);
+    return true;
+  }
+
   _showTabContextMenu(e, index, filePath) {
     this._removeContextMenu();
 
@@ -259,14 +290,22 @@ export class Editor {
     menu.style.left = e.clientX + 'px';
     menu.style.top = e.clientY + 'px';
 
-    const hideItem = document.createElement('div');
-    hideItem.className = 'tab-context-item';
-    hideItem.textContent = 'Ocultar tab';
-    hideItem.addEventListener('click', () => {
-      this._removeContextMenu();
-      this.hideTab(filePath);
-    });
-    menu.appendChild(hideItem);
+    const items = [
+      { label: 'Renombrar', action: () => this._promptRename(filePath) },
+      { label: 'Eliminar archivo', action: () => this._promptDelete(filePath) },
+      { label: 'Ocultar tab', action: () => this.hideTab(filePath) },
+    ];
+
+    for (const item of items) {
+      const el = document.createElement('div');
+      el.className = 'tab-context-item';
+      el.textContent = item.label;
+      el.addEventListener('click', () => {
+        this._removeContextMenu();
+        item.action();
+      });
+      menu.appendChild(el);
+    }
 
     document.body.appendChild(menu);
 
@@ -277,6 +316,23 @@ export class Editor {
       }
     };
     setTimeout(() => document.addEventListener('mousedown', dismiss), 0);
+  }
+
+  _promptRename(filePath) {
+    const newPath = prompt('Nueva ruta:', filePath);
+    if (newPath && newPath !== filePath) {
+      this.renameFile(filePath, newPath);
+    }
+  }
+
+  _promptDelete(filePath) {
+    if (this.files.length <= 1) {
+      alert('No puedes eliminar el unico archivo.');
+      return;
+    }
+    if (confirm(`Eliminar ${filePath}?`)) {
+      this.removeFile(filePath);
+    }
   }
 
   _removeContextMenu() {

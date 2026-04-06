@@ -90,6 +90,39 @@
   background: rgba(250, 179, 135, 0.22) !important;
 }
 
+/* ── Tab bar with add button ── */
+#editor-tabs-bar {
+  display: flex;
+  align-items: stretch;
+  height: var(--tab-height);
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border);
+}
+
+#editor-tabs-bar #editor-tabs {
+  flex: 1;
+  height: auto;
+  border-bottom: none;
+  min-width: 0;
+}
+
+.tab-add-btn {
+  width: 32px;
+  flex-shrink: 0;
+  font-size: 16px;
+  color: var(--text-muted);
+  background: transparent;
+  border-left: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tab-add-btn:hover {
+  background: var(--bg-surface);
+  color: var(--accent);
+}
+
 /* ── Tab context menu ── */
 .tab-context-menu {
   position: fixed;

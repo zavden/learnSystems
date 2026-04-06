@@ -73,8 +73,28 @@ async function buildTree(dir, depth = 0) {
     } else {
       const examplesDir = path.join(fullPath, 'examples');
       try {
-        const examples = await fs.readdir(examplesDir);
-        node.examples = examples.filter(e => e.endsWith('.md')).sort();
+        const exFiles = (await fs.readdir(examplesDir)).filter(e => e.endsWith('.md')).sort();
+        const examples = [];
+        for (const name of exFiles) {
+          const meta = { name };
+          try {
+            const raw = await fs.readFile(path.join(examplesDir, name), 'utf8');
+            const fmMatch = raw.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+            if (fmMatch) {
+              for (const line of fmMatch[1].split('\n')) {
+                const ci = line.indexOf(':');
+                if (ci <= 0) continue;
+                const k = line.slice(0, ci).trim();
+                const v = line.slice(ci + 1).trim().replace(/^"|"$/g, '');
+                if (k === 'language') meta.language = v;
+                else if (k === 'example_stage') meta.stage = v;
+                else if (k === 'exercise') meta.exercise = v === 'true';
+              }
+            }
+          } catch { /* skip unreadable */ }
+          examples.push(meta);
+        }
+        node.examples = examples;
       } catch {
         node.examples = [];
       }
@@ -549,6 +569,79 @@ app.post('/api/stop', (req, res) => {
     res.json({ ok: true });
   } else {
     res.status(404).json({ error: 'Run not found' });
+  }
+});
+
+// --- Create content ---
+
+function slugify(text) {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+async function getNextPrefix(parentDir, prefix) {
+  try {
+    const entries = await fs.readdir(parentDir, { withFileTypes: true });
+    const nums = entries
+      .filter(e => e.isDirectory() && e.name.startsWith(prefix))
+      .map(e => parseInt(e.name.match(new RegExp(`^${prefix}(\\d+)`))?.[1] || '0', 10))
+      .filter(n => !isNaN(n));
+    const next = nums.length > 0 ? Math.max(...nums) + 1 : 1;
+    return String(next).padStart(2, '0');
+  } catch {
+    return '01';
+  }
+}
+
+app.post('/api/create', async (req, res) => {
+  const { type, parentPath, name, template } = req.body;
+  if (!type || !name) return res.status(400).json({ error: 'Missing type or name' });
+
+  try {
+    const slug = slugify(name);
+    let targetDir;
+
+    if (type === 'chapter') {
+      const num = await getNextPrefix(MATERIAL_DIR, 'ch');
+      const folderName = `ch${num}-${slug}`;
+      targetDir = path.join(MATERIAL_DIR, folderName);
+      await fs.mkdir(targetDir, { recursive: true });
+
+    } else if (type === 'section') {
+      if (!parentPath) return res.status(400).json({ error: 'Missing parentPath for section' });
+      const chapterDir = path.join(MATERIAL_DIR, parentPath);
+      const num = await getNextPrefix(chapterDir, 'sec');
+      const folderName = `sec${num}-${slug}`;
+      targetDir = path.join(chapterDir, folderName);
+      await fs.mkdir(targetDir, { recursive: true });
+
+    } else if (type === 'topic') {
+      if (!parentPath) return res.status(400).json({ error: 'Missing parentPath for topic' });
+      const sectionDir = path.join(MATERIAL_DIR, parentPath);
+      const num = await getNextPrefix(sectionDir, 'top');
+      const folderName = `top${num}-${slug}`;
+      targetDir = path.join(sectionDir, folderName);
+      await fs.mkdir(path.join(targetDir, 'examples'), { recursive: true });
+
+      const theoryContent = `---\ntopic_title: "${name}"\ntopic_description: ""\n---\n\n# ${name}\n\nContenido pendiente.\n`;
+      await fs.writeFile(path.join(targetDir, 'main.md'), theoryContent, 'utf8');
+
+    } else if (type === 'example') {
+      if (!parentPath || !template) return res.status(400).json({ error: 'Missing parentPath or template' });
+      const examplesDir = path.join(MATERIAL_DIR, parentPath, 'examples');
+      await fs.mkdir(examplesDir, { recursive: true });
+      const num = await getNextPrefix(examplesDir, 'ex');
+      const fileName = `ex${num}-${slug}.md`;
+      const filePath = path.join(examplesDir, fileName);
+      await fs.writeFile(filePath, template, 'utf8');
+      return res.json({ ok: true, path: path.relative(MATERIAL_DIR, filePath) });
+
+    } else {
+      return res.status(400).json({ error: `Unknown type: ${type}` });
+    }
+
+    res.json({ ok: true, path: path.relative(MATERIAL_DIR, targetDir) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 

@@ -30,10 +30,13 @@
 }
 
 .tree-section {
-  padding: 4px 12px 4px 28px;
+  padding: 4px 12px 4px 24px;
   font-size: 12px;
   font-weight: 500;
   color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .tree-section:hover {
@@ -41,9 +44,12 @@
 }
 
 .tree-topic {
-  padding: 3px 12px 3px 44px;
+  padding: 3px 12px 3px 40px;
   font-size: 12px;
   color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .tree-topic:hover {
@@ -65,12 +71,59 @@
   display: none;
 }
 
+.tree-topic .arrow {
+  margin-right: 4px;
+}
+
+.tree-example-count {
+  font-size: 10px;
+  color: var(--text-muted);
+  background: var(--bg-surface);
+  padding: 0 5px;
+  border-radius: 8px;
+  margin-left: auto;
+}
+
+.tree-example {
+  padding: 2px 12px 2px 56px;
+  font-size: 11px;
+  color: var(--text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tree-example:hover {
+  background: var(--bg-surface);
+  color: var(--accent);
+}
+
+.tree-example-icon {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--bg-hover);
+  color: var(--text-muted);
+  flex-shrink: 0;
+  text-align: center;
+  min-width: 20px;
+}
+
+.tree-example:hover .tree-example-icon {
+  color: var(--accent);
+}
+
 .tree-hidden {
   opacity: 0.5;
 }
 
 .tree-toggle-hidden {
-  padding: 8px 12px;
+  padding: 6px 12px;
   font-size: 11px;
   color: var(--text-muted);
   cursor: pointer;
@@ -82,4 +135,26 @@
 .tree-toggle-hidden:hover {
   color: var(--accent);
   background: var(--bg-surface);
+}
+
+.sidebar-context-menu {
+  position: fixed;
+  z-index: 9999;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 4px 0;
+  min-width: 160px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.sidebar-context-item {
+  padding: 6px 14px;
+  font-size: 12px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.sidebar-context-item:hover {
+  background: var(--bg-hover);
 }
