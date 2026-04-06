@@ -4,7 +4,7 @@ description: >-
   Guía detallada: ejemplos .md ejecutables, frontmatter, virtual files (rutas, subdirectorios,
   segmentos ..), guardado en navegador con snapshotHash, entry por lenguaje (Go con go.mod),
   varios paquetes locales sin dependencias externas, ejercicios, CreateDialog, API /api/create,
-  galería, sidebar con ejemplo activo y convenciones de nombre.
+  galería, sidebar con ejemplo activo, Clean tmp (Make/CMake), convenciones de nombre.
 ---
 
 # Skill: LearnSystems Example Authoring
@@ -114,7 +114,29 @@ Detalle adicional en el **README** del repo (sección *Archivos virtuales y subd
 - Tras compilar, el runner ejecuta el binario indicado en **`entry`** (por defecto `hello` para Make, `build/hello` para CMake con `cmake_build_dir: build`).
 - Opcional: **`make_target`**, **`make_flags`** (p. ej. `-j4`), **`cmake_build_dir`**, **`cmake_generator`**, **`cmake_args`**, **`pkg_config`** (nombres de paquetes para `pkg-config`; se inyectan `CFLAGS`/`LDFLAGS`/`LDLIBS` en el entorno de `make`/`cmake`).
 - Los **Makefiles** deben usar **tabuladores** reales en las recetas (no espacios).
-- Codigo del servidor: `src/utils/runner/buildSystemRunner.js`. Plantillas: `make-hello`, `cmake-hello` en `exampleTemplates.js`.
+- Codigo del servidor: `src/utils/runner/buildSystemRunner.js` (`runMake`, `runCmake`). Plantillas: `make-hello`, `cmake-hello` en `exampleTemplates.js`.
+
+#### Limpieza de artefactos (consola: **Clean tmp**)
+
+Los compiladores dejan **`.o`**, bibliotecas, carpetas `build/`, etc. en el directorio temporal del run (`/tmp/learn-systems/<hash>/`, o `LEARN_SYSTEMS_TMP`). No son virtual files en el `.md` salvo que los declares con `## @file`.
+
+- **Cliente** (`src/utils/buildCleanDetect.js`): decide si mostrar el boton **Clean tmp** en la cabecera de la consola.
+  - **Make**: hace falta un archivo cuyo nombre sea `Makefile`, `makefile` o `GNUmakefile` y cuyo contenido incluya una **regla** `clean:` (linea que coincide con `^\s*clean\s*:` en multilinea). Si no hay objetivo `clean`, el boton no aparece.
+  - **CMake**: el boton se muestra siempre para `language: cmake` (CMake genera el target `clean` tras `cmake -B`). Si el usuario pulsa **Clean tmp** antes de haber ejecutado el ejemplo al menos una vez, puede no existir aun el directorio de build: el servidor escribe un mensaje en stderr pidiendo ejecutar antes.
+- **Servidor**: `POST /api/clean` con el mismo JSON util que un run (`language`, `virtualFiles`, `cmake_build_dir`, `pkg_config`, `timeout_ms`, …). Respuesta `{ code, stdout, stderr }` (no SSE).
+  - **Make**: escribe los virtual files en el mismo `hash` que un Run y ejecuta **`make clean`** (`cleanMake` en `buildSystemRunner.js`).
+  - **CMake**: **`cmake --build <cmake_build_dir> --target clean`** (`cleanCmake`).
+- **UI**: `Console.setCleanBuildVisible`, boton `#btn-console-clean-build` en `index.html`; el editor notifica cambios de contenido (`onVirtualFilesChange` en `Editor.js`) para recalcular si el Makefile sigue teniendo `clean:`.
+- Mas detalle operativo: seccion **Cache y directorio temporal** y subsecciones Make/CMake en el **README** del repo.
+
+### 9. Fase 16 (syllabus: enlace C, timeout, referencia de terminal)
+
+Topic **`material/ch08-fase16/sec01-syllabus/top01-syllabus/`**:
+
+- **`main.md`**: tabla **herramienta → comando** para GDB, Valgrind, ASan, strace, cargo clippy/miri — uso en **terminal del sistema**; LearnSystems no las lanza.
+- **Ejemplos** `ex01`–`ex05`: C con `build:` y `ar` (`.a`), `.so` + `-rpath`, `dlopen` (`-ldl`), CMake `add_library(... SHARED)`, Makefile con `.a` (recetas con **tabulador**).
+- **`ex06` / `ex07`**: Go y C con espera ~12 s y **`timeout_ms: 20000`** en frontmatter para no chocar con el timeout por defecto del servidor (~10 s salvo `LEARN_SYSTEMS_TIMEOUT`).
+- Comprobacion manual: seccion **Fase 16** en el **README** del repo.
 
 ---
 

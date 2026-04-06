@@ -1,3 +1,5 @@
+import { ansiStringToFragment } from '../utils/ansiToFragment.js';
+
 const POSITION_KEY = 'learn-systems:console-position';
 
 export class Console {
@@ -10,6 +12,7 @@ export class Console {
     this.clearBtn = document.getElementById('btn-console-clear');
     this.copyBtn = document.getElementById('btn-console-copy');
     this.positionBtn = document.getElementById('btn-console-position');
+    this.cleanBuildBtn = document.getElementById('btn-console-clean-build');
     this.dbPanel = document.getElementById('db-inspector-panel');
     this._autoScroll = true;
     this._maximized = false;
@@ -52,6 +55,11 @@ export class Console {
 
     this.outputEl.classList.toggle('hidden', tab !== 'console');
     if (this.dbPanel) this.dbPanel.classList.toggle('hidden', tab !== 'db');
+  }
+
+  /** Muestra el boton Clean tmp solo para ejemplos make (con target clean) o cmake. */
+  setCleanBuildVisible(show) {
+    if (this.cleanBuildBtn) this.cleanBuildBtn.classList.toggle('hidden', !show);
   }
 
   showDbTab(visible) {
@@ -191,10 +199,15 @@ export class Console {
   }
 
   _append(text, className) {
-    const span = document.createElement('span');
-    span.className = className;
-    span.textContent = text;
-    this.outputEl.appendChild(span);
+    const frag = ansiStringToFragment(text, className);
+    if (frag) {
+      this.outputEl.appendChild(frag);
+    } else {
+      const span = document.createElement('span');
+      span.className = className;
+      span.textContent = text;
+      this.outputEl.appendChild(span);
+    }
     if (this._autoScroll) {
       this.outputEl.scrollTop = this.outputEl.scrollHeight;
     }

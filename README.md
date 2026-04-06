@@ -1,6 +1,6 @@
 # LearnSystems
 
-**Versión 0.4.0**
+**Versión 0.5.0**
 
 App local para aprender **C, Rust, Go y Node.js** de forma simultanea con un editor de codigo, compilacion en vivo y streaming de salida.
 
@@ -17,7 +17,7 @@ LearnSystems es un editor de codigo local con:
 - Panel de teoria con rendering Markdown
 - Favoritos, pendientes y capitulos ocultos
 - Modo Vim con indicador de modo, leader key (Space) y motions
-- Consola redimensionable y posicionable (derecha/abajo)
+- Consola redimensionable y posicionable (derecha/abajo); para ejemplos **Make** / **CMake** con objetivo de limpieza, boton **Clean tmp** (`make clean` / `cmake --build … --target clean` en el directorio temporal del ejemplo)
 
 ## Requisitos
 
@@ -160,6 +160,16 @@ Abre `http://localhost:5173` en el navegador.
 
 Sin Docker, el resto de la app funciona con C, Rust, Go y Node; los ejemplos que requieren Postgres/MySQL fallaran hasta que levantes `docker compose up -d`.
 
+## Sidebar: arbol de material
+
+El servidor construye el arbol con `GET /api/tree` leyendo solo carpetas que coinciden con `chNN-*`, `secNN-*` y `topNN-*` (ver `buildTree` en `server.js`). La jerarquia obligatoria es **capitulo → seccion → topic**; dentro de cada topic van `main.md` y `examples/`.
+
+- **Topic con ejemplos**: un clic en el **nombre del topic** (o el contador) **expande o colapsa** la lista de `.md`; **no** carga la galeria ni el panel de teoria. Para trabajar con un ejemplo, abre una fila concreta bajo ese topic (se carga el editor y la consola).
+- **Topic solo teoria** (sin archivos en `examples/`): un clic en la fila carga teoria/galeria vacia segun el flujo de `main.js`.
+- **Flecha** junto al topic con ejemplos: igual que el clic en la fila, solo expande/colapsa (el manejador de la flecha usa `stopPropagation`).
+
+Para ver la **galeria** o **Teoria** de un topic con ejemplos, usa los botones **Galeria** / **Teoria** tras haber cargado un ejemplo de ese topic, o abre un ejemplo y cambia de panel segun necesites.
+
 ## Crear ejemplos desde la app (sidebar)
 
 En todos los casos se escribe un `.md` en `material/.../examples/` mediante `POST /api/create`.
@@ -252,20 +262,45 @@ Los ejemplos **con base de datos** (`database:` en el frontmatter) suelen ser mu
 - **Exige** multi-file: al menos un `Makefile` y las fuentes referenciadas.
 - Tras escribir el arbol virtual, ejecuta **`make`** con **`make_flags`** (por defecto `-j4`) y opcionalmente **`make_target`**.
 - El binario a ejecutar se indica con **`entry`** (por defecto el nombre **`hello`**). La ruta puede ser relativa al temp (p. ej. `build/prog` o `./prog`).
+- **Limpieza en consola**: si el Makefile declara un objetivo de regla **`clean:`** (linea que cumple `^\s*clean\s*:` en el archivo llamado `Makefile`, `makefile` o `GNUmakefile`), en la cabecera de la consola aparece el boton **Clean tmp**. Ejecuta **`make clean`** en el mismo directorio temporal que un **Run** (mismo hash de virtual files). Deteccion en cliente: `src/utils/buildCleanDetect.js`; servidor: `cleanMake` en `src/utils/runner/buildSystemRunner.js` y `POST /api/clean`.
 
 #### CMake (`language: cmake`)
 
 - **Exige** multi-file: `CMakeLists.txt` + fuentes en las rutas que declare el proyecto.
 - Fases: **`cmake -S . -B <buildDir>`** ( **`cmake_build_dir`**, por defecto `build`), luego **`cmake --build`**.
 - **`entry`** en el frontmatter debe apuntar al ejecutable generado (por defecto **`build/hello`**). Si el binario no existe, el servidor muestra un mensaje orientando a ajustar `entry`.
+- **Limpieza en consola**: para ejemplos CMake el boton **Clean tmp** esta **siempre** disponible (CMake define el target **`clean`** tras configurar). El servidor ejecuta **`cmake --build <cmake_build_dir> --target clean`**. Si aun no existe el directorio de build (no has ejecutado el ejemplo al menos una vez), la API devuelve salida de error explicando que hay que generar el build antes.
 
 ### Detalles transversales
 
 - **Ejercicios** (`exercise: true`): **`exercise_locked_files`** lista rutas de virtual files que el editor no deja editar; las rutas son las mismas que en `## @file`.
 - **Soluciones**: puede cargarse otro ejemplo `.md` referenciado (`exercise_solution_example`) o subconjuntos de virtual files (`exercise_solution_files`); las rutas coinciden con `path` de cada virtual file.
 - **Seguridad**: no hay escritura en `material/` al ejecutar; solo en el temp. Evita rutas que, una vez normalizadas, salgan del directorio del run (ver arriba).
+- **API de limpieza**: `POST /api/clean` con el mismo cuerpo util que un run (`language`, `virtualFiles`, `cmake_build_dir`, `pkg_config`, `timeout_ms`, etc.). Respuesta JSON `{ code, stdout, stderr }` (no SSE). El cliente la invoca desde **Clean tmp** en la consola (`api.runClean` en `src/utils/api.js`).
 
 Mas ejemplos y convenciones de autor: `skills/learnsystems-example-authoring/SKILL.md` y `GUIA_LEARN_SYSTEMS.md`.
+
+### Fase 16 en `material/` (herramientas de terminal + enlace C)
+
+El topic **`material/ch08-fase16/sec01-syllabus/top01-syllabus/`** agrupa la **tabla de referencia** (`main.md`: GDB, Valgrind, ASan, strace, cargo clippy/miri — uso en **terminal del sistema**, no en la app) y **7 ejemplos** ejecutables en LearnSystems:
+
+| Ejemplo | Proposito |
+|---------|-----------|
+| `ex01-c-static-ar.md` | `ar` + `.a` con `build:` |
+| `ex02-c-shared-so.md` | `.so` + `-ldemo` + `-rpath` |
+| `ex03-c-dlopen.md` | `dlopen` / `dlsym` + `-ldl` |
+| `ex04-cmake-shared.md` | CMake `SHARED` |
+| `ex05-make-static-lib.md` | Makefile + `.a` (recetas con tabulador) |
+| `ex06-go-timeout.md` / `ex07-c-sleep-timeout.md` | `timeout_ms: 20000` (proceso ~12 s; el defecto del servidor suele ser 10 s) |
+
+**Como comprobar que todo funciona**
+
+1. Arranca la app: `npm run dev` y abre el cliente (p. ej. `http://localhost:5173`).
+2. En el sidebar, entra en **ch08-fase16** → **sec01-syllabus** → **top01-syllabus** y abre cada ejemplo **ex01…ex07**; pulsa **Ejecutar** y revisa la consola (codigo de salida 0).
+3. **ex01–ex05**: salida breve inmediata (compilar + ejecutar). Si falla la compilacion, revisa que existan `gcc`, `ar`, `make`, `cmake` (health en consola del servidor o `gcc --version`).
+4. **ex06 y ex07**: esperan **unos 12 segundos**; deben terminar con mensaje de exito. Si el proceso se corta antes, sube `timeout_ms` en el frontmatter o la variable de entorno **`LEARN_SYSTEMS_TIMEOUT`** en el proceso del servidor (milisegundos).
+5. Abre **Teoria** en el mismo topic o el archivo `main.md` en el editor externo para leer la tabla de herramientas externas (GDB, Valgrind, etc.); esas ordenes se ejecutan **fuera** de LearnSystems.
+6. Opcional: copia el arbol de un ejemplo a `/tmp`, ejecuta los mismos comandos `build` en una shell y compara con la salida de la app.
 
 ## Estructura del proyecto
 
@@ -277,15 +312,17 @@ learn-systems/
 ├── vite.config.js         # Vite + proxy
 ├── package.json
 │
-├── material/              # Contenido educativo
+├── material/              # Contenido educativo (chapter / section / topic obligatorios)
 │   ├── ch01-go-basics/
 │   ├── ch02-c-basics/
 │   ├── ch03-rust-basics/
-│   └── ch04-nodejs-basics/
-│       └── secXX/topXX/
-│           ├── main.md        # Teoria
-│           └── examples/      # Ejemplos ejecutables
-│               └── ex01.md
+│   ├── ch04-nodejs-basics/
+│   ├── ch08-fase16/
+│   │   └── sec01-syllabus/
+│   │       └── top01-syllabus/   # Sin carpeta topNN el servidor no indexa main.md ni examples/
+│   │           ├── main.md
+│   │           └── examples/
+│   │               └── ex01-....md
 │
 ├── src/
 │   ├── main.js            # Entry point frontend
@@ -297,6 +334,8 @@ learn-systems/
 ├── skills/                # Guias para IAs
 └── TODO.md                # Roadmap del proyecto
 ```
+
+En cualquier capitulo nuevo, la ruta bajo `material/` debe ser **`ch…/sec…/top…/`** (tres niveles con prefijos `ch|sec|top`); ahi van `main.md` y `examples/`. Si `main.md` o `examples/` estan solo bajo una `sec…` sin carpeta `top…`, el servidor **no** los indexa.
 
 ## Shortcuts (modo Vim)
 
@@ -317,13 +356,15 @@ learn-systems/
 | `:run` | normal | Ejecutar |
 | `:stop` | normal | Detener |
 
-## Cache
+## Cache y directorio temporal de cada ejemplo
 
-Los builds se cachean en `/tmp/learn-systems/`:
+Los runs escriben bajo **`/tmp/learn-systems/`** (o la ruta de **`LEARN_SYSTEMS_TMP`**). El subdirectorio por ejemplo es **`/tmp/learn-systems/<hash>/`**, donde `hash` depende del contenido de los virtual files (mismo criterio que `hashFiles` en `server.js`).
 
 - **Rust**: `CARGO_HOME` y `CARGO_TARGET_DIR` compartidos — las dependencias se compilan una sola vez
 - **Go**: `GOMODCACHE` compartido
 - **Node**: cache npm compartida + skip install si package.json no cambio
+
+**Artefactos de compilacion** (`.o`, `.a`, directorio `build/` de CMake, etc.) son archivos **reales** creados por `gcc`, `make`, `cmake`, etc. en ese temp; **no** son virtual files en el editor salvo que los declares en el `.md`. La app **no** borra todo el directorio al terminar cada run; pueden quedar restos entre ejecuciones. Para Make/CMake, usa el boton **Clean tmp** en la consola cuando el Makefile tenga `clean:` o, en CMake, tras haber generado el directorio de build (ver secciones Make/CMake mas arriba).
 
 ## Plataforma
 

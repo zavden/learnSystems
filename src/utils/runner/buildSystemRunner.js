@@ -144,5 +144,67 @@ export function createBuildSystemRunners({ hashFiles, ensureTmpDir, writeVirtual
     return { phase: 'run', code: result.code };
   }
 
-  return { runMake, runCmake };
+  /**
+   * Ejecuta `make clean` en el mismo tmp que un run (mismo hash).
+   * Requiere objetivo `clean` en el Makefile (el cliente solo muestra el boton si lo detecta).
+   */
+  async function cleanMake(example, options) {
+    const hash = hashFiles(example);
+    const dir = await ensureTmpDir(hash);
+    if (!example.virtualFiles?.length) {
+      throw new Error('Make: se requieren archivos virtuales (Makefile, fuentes)');
+    }
+    await writeVirtualFiles(dir, example.virtualFiles);
+
+    let env = { ...process.env, ...options.dbEnv };
+    env = await applyPkgConfig(example, env, options.onStderr);
+
+    const result = await spawnProcess('make', ['clean'], {
+      cwd: dir,
+      env,
+      signal: options.signal,
+      timeout: options.timeout ?? DEFAULT_TIMEOUT,
+      onStdout: options.onStdout,
+      onStderr: options.onStderr,
+    });
+    return { code: result.code };
+  }
+
+  /**
+   * `cmake --build <dir> --target clean` en el tmp del ejemplo (mismo hash que un run).
+   */
+  async function cleanCmake(example, options) {
+    const hash = hashFiles(example);
+    const dir = await ensureTmpDir(hash);
+    if (!example.virtualFiles?.length) {
+      throw new Error('CMake: se requieren archivos virtuales (CMakeLists.txt, fuentes)');
+    }
+    await writeVirtualFiles(dir, example.virtualFiles);
+
+    let env = { ...process.env, ...options.dbEnv };
+    env = await applyPkgConfig(example, env, options.onStderr);
+
+    const buildDir = (example.cmake_build_dir || 'build').replace(/^\/+/, '');
+    const buildPath = path.join(dir, buildDir);
+    try {
+      await fs.access(buildPath);
+    } catch {
+      options.onStderr?.(
+        `No existe "${buildDir}/". Ejecuta el ejemplo al menos una vez para generar el directorio de build.\n`
+      );
+      return { code: 1 };
+    }
+
+    const result = await spawnProcess('cmake', ['--build', buildDir, '--target', 'clean'], {
+      cwd: dir,
+      env,
+      signal: options.signal,
+      timeout: options.timeout ?? DEFAULT_TIMEOUT,
+      onStdout: options.onStdout,
+      onStderr: options.onStderr,
+    });
+    return { code: result.code };
+  }
+
+  return { runMake, runCmake, cleanMake, cleanCmake };
 }

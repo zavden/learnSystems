@@ -23,6 +23,7 @@ import { parseExample, parseFrontmatter } from './utils/markdown.js';
 import { parseDiagnostics, mapToEditorFiles } from './editor/diagnostics.js';
 import { loadVimPreference, setVimEnabled, isVimEnabled, registerVimExCommands, loadShortcutConfig } from './editor/vimSupport.js';
 import * as api from './utils/api.js';
+import { shouldShowCleanButton } from './utils/buildCleanDetect.js';
 import { highlightPreviewCode } from './utils/previewHighlight.js';
 import 'highlight.js/styles/github-dark.css';
 
@@ -52,6 +53,7 @@ class App {
     this.editor = new Editor({
       onRun: () => this._runCurrentExample(),
       onSave: () => this._handleSave(),
+      onVirtualFilesChange: () => this._updateCleanBuildButton(),
     });
     this.editor.onHiddenTabsChange = () => this._updateHiddenTabsButton();
 
@@ -159,6 +161,9 @@ class App {
     this._initFileDialog();
     document.getElementById('btn-hidden-tabs').addEventListener('click', (e) => this._showHiddenTabsMenu(e));
     document.getElementById('btn-create').addEventListener('click', () => this.createDialog.openChapter());
+
+    const btnCleanBuild = document.getElementById('btn-console-clean-build');
+    if (btnCleanBuild) btnCleanBuild.addEventListener('click', () => this._runCleanBuild());
 
     const vimBtn = document.getElementById('btn-vim-toggle');
     vimBtn.addEventListener('click', () => {
@@ -473,6 +478,48 @@ class App {
     return null;
   }
 
+  _updateCleanBuildButton() {
+    const fm = this.currentParsed?.frontmatter;
+    const lang = fm?.language;
+    if (!fm || (lang !== 'make' && lang !== 'cmake')) {
+      this.console.setCleanBuildVisible(false);
+      return;
+    }
+    const files = this.editor.getFiles();
+    this.console.setCleanBuildVisible(shouldShowCleanButton(lang, files));
+  }
+
+  async _runCleanBuild() {
+    if (!this.currentParsed) return;
+    const fm = this.currentParsed.frontmatter;
+    const lang = fm.language;
+    if (lang !== 'make' && lang !== 'cmake') return;
+    const files = this.editor.getFiles();
+    if (!shouldShowCleanButton(lang, files)) return;
+
+    const payload = {
+      language: lang,
+      virtualFiles: files,
+      timeout_ms: fm.timeout_ms,
+      make_target: fm.make_target,
+      make_flags: fm.make_flags,
+      cmake_build_dir: fm.cmake_build_dir,
+      cmake_generator: fm.cmake_generator,
+      cmake_args: fm.cmake_args,
+      pkg_config: fm.pkg_config,
+    };
+
+    this.console.appendSystem('\n--- clean (tmp del ejemplo) ---\n');
+    try {
+      const { code, stdout, stderr } = await api.runClean(payload);
+      if (stdout) this.console.appendStdout(stdout);
+      if (stderr) this.console.appendStderr(stderr);
+      this.console.appendSystem(`Clean terminado con codigo ${code}\n`);
+    } catch (err) {
+      this.console.appendError(err.message);
+    }
+  }
+
   async _loadTopic(topicPath, topic) {
     this.currentTopicPath = topicPath;
     this.sidebar.setActiveExample(null);
@@ -531,6 +578,7 @@ class App {
       if (parsed.error) {
         this.console.clear();
         this.console.appendError(parsed.error);
+        this.console.setCleanBuildVisible(false);
         return;
       }
 
@@ -560,9 +608,11 @@ class App {
       this._updateFavPendButtons();
       this._updateBreadcrumb(examplePath);
       this._saveSession();
+      this._updateCleanBuildButton();
     } catch (err) {
       this.console.clear();
       this.console.appendError(`No se pudo cargar el ejemplo: ${err.message}`);
+      this.console.setCleanBuildVisible(false);
     }
   }
 

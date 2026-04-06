@@ -506,7 +506,7 @@ async function runNode(example, options) {
   return { phase: 'run', code: result.code };
 }
 
-const { runMake, runCmake } = createBuildSystemRunners({
+const { runMake, runCmake, cleanMake, cleanCmake } = createBuildSystemRunners({
   hashFiles,
   ensureTmpDir,
   writeVirtualFiles,
@@ -609,6 +609,31 @@ app.post('/api/stop', (req, res) => {
     res.json({ ok: true });
   } else {
     res.status(404).json({ error: 'Run not found' });
+  }
+});
+
+/** Limpieza de artefactos en el tmp del ejemplo (make clean / cmake --build … --target clean). */
+app.post('/api/clean', async (req, res) => {
+  const lang = req.body.language;
+  if (lang !== 'make' && lang !== 'cmake') {
+    return res.status(400).json({ error: 'Solo language make o cmake' });
+  }
+  const timeout = Number(req.body.timeout_ms) || Math.max(DEFAULT_TIMEOUT, 60000);
+  const stdout = [];
+  const stderr = [];
+  const collect = {
+    onStdout: (t) => { stdout.push(t); },
+    onStderr: (t) => { stderr.push(t); },
+    timeout,
+  };
+  try {
+    const result = lang === 'make'
+      ? await cleanMake(req.body, collect)
+      : await cleanCmake(req.body, collect);
+    res.json({ code: result.code, stdout: stdout.join(''), stderr: stderr.join('') });
+  } catch (err) {
+    console.error('[learn-systems] Clean error:', err.message);
+    res.status(500).json({ error: err.message });
   }
 });
 

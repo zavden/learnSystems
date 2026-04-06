@@ -2,8 +2,8 @@
 name: learnsystems-repo-editing
 description: >-
   Guía extensa para modificar LearnSystems (Vite + Express + CodeMirror): arquitectura,
-  APIs, runners, persistencia local (snapshotHash, clave exercise:), Sidebar.setActiveExample,
-  writeVirtualFiles, convenciones, puntos de extensión y archivos clave.
+  APIs, runners, POST /api/clean (Make/CMake), persistencia local (snapshotHash, clave exercise:),
+  Sidebar.setActiveExample, writeVirtualFiles, buildCleanDetect, convenciones, puntos de extensión y archivos clave.
 ---
 
 # Skill: LearnSystems Repo Editing
@@ -33,7 +33,7 @@ Si añades una capacidad nueva (nuevo lenguaje, nueva API, nuevo panel), actuali
                             │ HTTP proxy /api → localhost:3000
 ┌───────────────────────────▼─────────────────────────────────────┐
 │  Node (server.js) — Express en puerto 3000                      │
-│    Rutas REST: tree, example, theory, create, run, stop, …      │
+│    Rutas REST: tree, example, theory, create, run, stop, clean, … │
 │    POST /api/run — SSE (stdout/stderr, fases, done)             │
 │    Runners: escriben temp dir, spawn procesos, opcional DB      │
 │    material/ — lectura/escritura solo bajo validación de path   │
@@ -74,9 +74,10 @@ Si añades una capacidad nueva (nuevo lenguaje, nueva API, nuevo panel), actuali
 | `src/components/DatabaseInspector.js` | Tab DB post-run |
 | `src/components/Gallery.js` / `TheoryViewer.js` | Galería y teoría |
 | `src/config/exampleTemplates.js` | Plantillas y builders (`buildExerciseMarkdown`, `buildDatabaseExampleMarkdown`) |
-| `src/utils/api.js` | Cliente HTTP + lectura SSE |
+| `src/utils/api.js` | Cliente HTTP + lectura SSE; `runClean()` → `POST /api/clean` |
+| `src/utils/buildCleanDetect.js` | `shouldShowCleanButton(language, virtualFiles)` para el boton Clean tmp |
 | `src/utils/markdown/` | `parseFrontmatter`, parsers de ejemplos, constantes |
-| `src/utils/runner/` | Lógica compartida de runners (p. ej. `databaseManager.js`) |
+| `src/utils/runner/` | `databaseManager.js`; `buildSystemRunner.js` (`runMake`, `runCmake`, `cleanMake`, `cleanCmake`) |
 | `src/editor/` | Vim, diagnostics, completions, hop, idiomas CM6 |
 
 ## API HTTP (referencia)
@@ -90,6 +91,7 @@ Todas bajo prefijo `/api` (el cliente usa `fetchJSON('/tree')` → `GET /api/tre
 | `GET /theory?topic=` | Contenido de `main.md` del topic |
 | `POST /run` | Cuerpo JSON del ejemplo parseado; respuesta **SSE** (no JSON único) |
 | `POST /stop` | `{ runId }` para abortar run |
+| `POST /clean` | Mismo cuerpo util que `/run` pero solo `language: make` \| `cmake`; ejecuta `make clean` o `cmake --build … --target clean` en el tmp del hash; respuesta JSON `{ code, stdout, stderr }` |
 | `POST /create` | Crear capítulo/sección/topic/ejemplo (ver skill example) |
 | `GET/POST/DELETE` `/favorites`, `/pending`, `/hidden` | Listas persistidas en dotfiles en la raíz del proyecto |
 | `GET /vim-shortcuts` | YAML de atajos Vim |
@@ -109,11 +111,11 @@ En `server.js` (y módulos que importe), cada **runner** recibe el objeto parsea
 
 ## Comportamiento UI que suele romperse al refactorizar
 
-- **Sidebar**: si un topic tiene ejemplos, el clic en la fila del topic suele **solo expandir/colapsar** la lista; no debe cargar la galería por error.
+- **Sidebar**: si un topic tiene ejemplos, el clic en la fila del topic **solo expande/colapsa** la lista de ejemplos; **no** llama a `onTopicSelect` ni carga galeria/teoria. Para cargar contenido hay que abrir un **ejemplo** concreto o usar Galeria/Teoria cuando el topic ya este en contexto.
 - **Ejemplo activo**: `Sidebar.setActiveExample(examplePath | null)` marca la fila `.tree-example` con `data-example-path` y la clase `tree-example-active`; tras `render(tree)` conviene rellamar con `currentExamplePath` para no perder el resaltado. Se invoca desde `_loadExample` y al abrir topic/galería (`setActiveExample(null)` según flujo).
 - **Galería**: el botón puede reutilizar `currentTopicPath` si ya hay ejemplo abierto — comprobar `_loadTopic` en `main.js`.
 - **Preview**: highlight.js + tabs por archivo virtual; cerrar con listener que no fuga.
-- **Consola**: posición derecha/abajo persistida; tab DB solo visible cuando el run expone `dbInfo`.
+- **Consola**: posición derecha/abajo persistida; tab DB solo visible cuando el run expone `dbInfo`; boton **Clean tmp** (`#btn-console-clean-build`) visible solo si `shouldShowCleanButton` (Make con `clean:` / CMake).
 
 ## Persistencia local del editor (`main.js`)
 

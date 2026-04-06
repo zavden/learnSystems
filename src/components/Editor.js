@@ -34,11 +34,13 @@ function detectIndent(code) {
 }
 
 export class Editor {
-  constructor({ onRun, onSave }) {
+  constructor({ onRun, onSave, onVirtualFilesChange }) {
     this.tabsEl = document.getElementById('editor-tabs');
     this.panelsEl = document.getElementById('editor-panels');
     this.onRun = onRun;
     this.onSave = onSave;
+    this.onVirtualFilesChange = onVirtualFilesChange;
+    this._debounceFilesChange = null;
     this.vimActions = {};
 
     this.files = [];
@@ -73,6 +75,7 @@ export class Editor {
     );
 
     this._renderTabs(this._lockedSet);
+    queueMicrotask(() => this.onVirtualFilesChange?.());
   }
 
   _renderTabs(lockedSet = new Set()) {
@@ -165,6 +168,11 @@ export class Editor {
         extensions.push(EditorView.updateListener.of(update => {
           if (update.docChanged) {
             this.files[origIdx].code = update.state.doc.toString();
+            clearTimeout(this._debounceFilesChange);
+            this._debounceFilesChange = setTimeout(() => {
+              this._debounceFilesChange = null;
+              this.onVirtualFilesChange?.();
+            }, 250);
           }
         }));
       }
@@ -193,23 +201,27 @@ export class Editor {
 
   reloadWithCurrentSettings() {
     this._renderTabs(this._lockedSet);
+    queueMicrotask(() => this.onVirtualFilesChange?.());
   }
 
   showSolution(solutionFiles) {
     this._solutionFiles = solutionFiles || [];
     this._solutionVisible = true;
     this._renderTabs();
+    queueMicrotask(() => this.onVirtualFilesChange?.());
   }
 
   hideSolution() {
     this._solutionVisible = false;
     this._renderTabs();
+    queueMicrotask(() => this.onVirtualFilesChange?.());
   }
 
   resetToOriginal() {
     this.files = this._originalFiles.map(f => ({ ...f }));
     this._solutionVisible = false;
     this._renderTabs();
+    queueMicrotask(() => this.onVirtualFilesChange?.());
   }
 
   setActiveTab(index) {
@@ -259,6 +271,7 @@ export class Editor {
     this._originalFiles.push({ path: filePath, lang, role: '', code });
     this.activeIndex = this.files.length - 1;
     this._renderTabs(this._lockedSet);
+    queueMicrotask(() => this.onVirtualFilesChange?.());
     return true;
   }
 
@@ -269,6 +282,7 @@ export class Editor {
     this._originalFiles.splice(idx, 1);
     if (this.activeIndex >= this.files.length) this.activeIndex = Math.max(0, this.files.length - 1);
     this._renderTabs(this._lockedSet);
+    queueMicrotask(() => this.onVirtualFilesChange?.());
     return true;
   }
 
@@ -279,6 +293,7 @@ export class Editor {
     file.path = newPath;
     if (orig) orig.path = newPath;
     this._renderTabs(this._lockedSet);
+    queueMicrotask(() => this.onVirtualFilesChange?.());
     return true;
   }
 

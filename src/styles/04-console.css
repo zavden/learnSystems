@@ -105,7 +105,8 @@
 
 #btn-console-position,
 #btn-console-copy,
-#btn-console-clear {
+#btn-console-clear,
+#btn-console-clean-build {
   font-size: 11px;
   color: var(--text-muted);
   padding: 2px 8px;
@@ -115,7 +116,8 @@
 
 #btn-console-position:hover,
 #btn-console-copy:hover,
-#btn-console-clear:hover {
+#btn-console-clear:hover,
+#btn-console-clean-build:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
 }

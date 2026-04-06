@@ -23,7 +23,8 @@ material/ch01-.../sec01-.../top01-nombre/
 ```
 
 - Si **solo** existe `main.md`, el topic aparece en el sidebar y al hacer clic puedes leer teoría (botón **Teoría** en la toolbar).
-- Si además existe `examples/` con `.md`, el topic muestra la lista de ejemplos; el clic en la fila del topic puede **expandir** la lista sin cambiar de vista (comportamiento UI: ver `learnsystems-repo-editing`).
+- Si además existe `examples/` con `.md`, el topic muestra la lista de ejemplos; el clic en la fila del topic **solo expande o colapsa** esa lista (no carga solo la teoría). Para ver **Teoría** o **Galería** del topic, abre antes un ejemplo de ese topic o usa los botones de la toolbar cuando el contexto ya este cargado (detalle en **README** y `learnsystems-repo-editing`).
+- **Importante**: `main.md` y `examples/` deben estar bajo una carpeta **`topNN-nombre/`**, no directamente bajo `secNN-*`. El servidor solo indexa tres niveles (`ch` → `sec` → `top`).
 
 ## Crear el árbol de carpetas
 

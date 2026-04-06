@@ -8,6 +8,8 @@ Roadmap basado en `GUIA_LEARN_SYSTEMS.md` y `learnWeb/` como referencia.
 
 | Versión | Enfoque principal |
 |--------|-------------------|
+| **0.5** | Fase 16 en `material/` (ch08 `top01-syllabus`), `POST /api/clean` + boton **Clean tmp** (Make/CMake), `buildCleanDetect.js`, documentacion sidebar/tmp/cache y skills/README ampliados |
+| **0.4** | DB + Make/CMake, inspector SQL, persistencia con snapshotHash, sidebar ejemplo activo, skills/README ampliados, material Go/TS multi-archivo y ch06–ch07 |
 | **0.3** | Creación de contenido, archivos por ejemplo, preview con sintaxis, UX sidebar/galería/diálogos |
 | **0.2** | Vim (indicador, visual block, shortcuts), consola redimensionable, tabs ocultos, cachés Node/Rust |
 | **0.1** | MVP, multi-file, runners, galería, ejercicios, favoritos/pending |
@@ -114,7 +116,9 @@ Roadmap basado en `GUIA_LEARN_SYSTEMS.md` y `learnWeb/` como referencia.
 
 ## Alineacion con `THEORY/BLOQUE_*.md` (temario personal)
 
-Los archivos `THEORY/B03_.../BLOQUE_03.md` … `B07_.../BLOQUE_07.md` describen el curso objetivo. La app **actual** cubre **bien** la parte «escribir codigo y ejecutarlo en Linux» para C, Rust, Go y Node (single/multi, `build:` en C, Cargo, etc.), mas DB y creacion de material.
+Los archivos `THEORY/B03_.../BLOQUE_03.md` … `B07_.../BLOQUE_07.md` describen el curso objetivo. **`THEORY/` no se enlaza con `material/`**: es referencia y laboratorios en terminal; la navegacion y los runs de la app usan **solo** `material/`.
+
+La app **actual** cubre **bien** la parte «escribir codigo y ejecutarlo en Linux» para C, Rust, Go y Node (single/multi, `build:` en C, Cargo, etc.), mas DB y creacion de material.
 
 **Huecos importantes** para cubrir **todo** el temario tal cual:
 
@@ -146,14 +150,25 @@ Objetivo: que un ejemplo pueda consistir en un `Makefile` o un proyecto CMake y 
 
 ---
 
-## Fase 16: Temario THEORY — herramientas externas y polish (opcional)
+## Fase 16: Syllabus THEORY — herramientas externas y polish ✅
 
-No bloquean la app; sirven para **completar la experiencia de curso** sin meter GDB en el navegador.
+El temario largo vive en **`THEORY/BLOQUE_*.md` y capítulos** como **referencia** (lectura, laboratorios en terminal). **No** hay plan de importar ni enlazar ese arbol con `material/`: la app sigue usando solo `material/` para navegacion y ejecucion.
 
-- [ ] **16.1** En teoria (`main.md`) o skills: tabla «herramienta → comando en terminal» para GDB, Valgrind, `gcc -fsanitize=address`, strace, cargo clippy/miri
-- [ ] **16.2** Ejemplos C con **bibliotecas estaticas/dinamicas** (`.a` / `.so`) una vez exista Fase 15 o `build:` multi-paso documentado
-- [ ] **16.3** Revisar **timeout** de `/api/run` para procesos que no terminan (servidores, forks) — documentar o subir `timeout_ms` por ejemplo
-- [ ] **16.4** Importar o enlazar arbol `THEORY/` con `material/` (script o convencion de nombres) si quieres navegacion unificada
+### Ya cubierto en v0.5 (base para seguir el syllabus con la app)
+
+- [x] Fases **11** y **15**: Postgres/MySQL + `db-templates` + inspector DB; Make, CMake y `pkg_config` para contenido tipo **B04** y SQL
+- [x] **Guardado en navegador** con `snapshotHash` (al cambiar el `.md` en disco no persiste codigo viejo en `localStorage`)
+- [x] **Sidebar**: resaltado del **ejemplo activo** en el arbol (`tree-example-active`); clic en topic con ejemplos = solo expandir/colapsar (documentado en README y skills)
+- [x] **README** y **skills** (`learnsystems-*`): virtual files, guardado, rutas, runners, DB, estructura `ch/sec/top`, cache/temp, API **`POST /api/clean`**
+- [x] **Material** orientativo: Go multi-paquete local, TypeScript multi-file, ch06 (DB), ch07 (Make/CMake)
+- [x] **Fase 16** (`ch08-fase16/sec01-syllabus/top01-syllabus/`): tabla de herramientas externas en `main.md`, ejemplos C/Make/CMake de enlace + timeout (`ex06`/`ex07`)
+- [x] **Limpieza Make/CMake**: `cleanMake` / `cleanCmake` en `buildSystemRunner.js`, cliente `shouldShowCleanButton` + boton **Clean tmp** en consola (`Console.setCleanBuildVisible`, `Editor.onVirtualFilesChange`)
+
+### Completado (detalle material `ch08-fase16/sec01-syllabus/top01-syllabus/`)
+
+- [x] **16.1** Tabla en `main.md` del topic: GDB, Valgrind, ASan, strace, cargo clippy/miri (solo referencia de terminal)
+- [x] **16.2** Ejemplos **ex01–ex05**: estatica `.a`, `.so` + rpath, dlopen, CMake SHARED, Make + `.a`
+- [x] **16.3** Ejemplos **ex06–ex07** (`timeout_ms: 20000`) + parrafo en **README** (`LEARN_SYSTEMS_TIMEOUT`, comprobacion)
 
 ---
 

@@ -36,6 +36,20 @@ export function fetchPending() { return fetchJSON('/pending'); }
 export function addPending(p) { return fetchJSON('/pending', { method: 'POST', body: JSON.stringify({ path: p }) }); }
 export function removePending(p) { return fetchJSON('/pending', { method: 'DELETE', body: JSON.stringify({ path: p }) }); }
 
+/** Ejecuta make clean / cmake --build … --target clean en el tmp del ejemplo. */
+export async function runClean(example) {
+  const res = await fetch(`${API_BASE}/clean`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(example),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error(err.error || res.statusText);
+  }
+  return res.json();
+}
+
 function parseSSEBlock(block) {
   let type = 'message';
   let dataStr = '';

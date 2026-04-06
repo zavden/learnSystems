@@ -4,8 +4,8 @@
 
 | Skill | Archivo | Contenido principal |
 |-------|---------|---------------------|
-| **Repo** | [learnsystems-repo-editing/SKILL.md](learnsystems-repo-editing/SKILL.md) | Arquitectura Vite+Express, APIs, runners, `localStorage` + `snapshotHash`, sidebar ejemplo activo, `writeVirtualFiles`, extensión. |
-| **Ejemplos** | [learnsystems-example-authoring/SKILL.md](learnsystems-example-authoring/SKILL.md) | `.md` ejecutables, frontmatter, virtual files, rutas/`..`, guardado en navegador, `entry` por lenguaje (Go+`go.mod`), paquetes locales, ejercicios, `/api/create`, galería, resaltado en árbol. |
+| **Repo** | [learnsystems-repo-editing/SKILL.md](learnsystems-repo-editing/SKILL.md) | Arquitectura Vite+Express, APIs (`/run`, `/clean`, …), runners, `localStorage` + `snapshotHash`, sidebar (expand vs carga), ejemplo activo, `writeVirtualFiles`, extensión. |
+| **Ejemplos** | [learnsystems-example-authoring/SKILL.md](learnsystems-example-authoring/SKILL.md) | `.md` ejecutables, frontmatter, virtual files, rutas/`..`, guardado en navegador, `entry` por lenguaje (Go+`go.mod`), paquetes locales, ejercicios, `/api/create`, galería, resaltado en árbol, **Make/CMake** y **Clean tmp** (`/api/clean`, `buildCleanDetect.js`). |
 | **Teoría** | [learnsystems-theory-authoring/SKILL.md](learnsystems-theory-authoring/SKILL.md) | `main.md`, embeds `[[exercise:...]]`, orden de nombres `exNN-*.md`, ejemplo activo en sidebar, topics. |
 | **Bases de datos** | [learnsystems-database-authoring/SKILL.md](learnsystems-database-authoring/SKILL.md) | Docker, ciclo de vida de la DB, `db-templates`, inspector, snapshot de guardado igual que otros ejemplos, troubleshooting. |
 
